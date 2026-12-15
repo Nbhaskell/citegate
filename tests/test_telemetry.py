@@ -133,3 +133,23 @@ def test_canary_never_reaches_spans_or_logs(
     assert "CANARY" not in dumped
     assert "CANARY" not in caplog.text
     assert "RuntimeError" in caplog.text  # the failures were logged, by type only
+
+
+def test_hosted_off_skip_is_not_a_fallback(make: Factory) -> None:
+    from tests.test_chat_api import add_rule
+
+    rec = Recorder()
+    c = make(telemetry=rec.telemetry)
+    add_rule("mixed", [("anthropic", "claude-haiku-5-5", 30), ("fake", "fake", 30)])
+    assert chat(c, model="mixed").headers["X-CiteGate-Model"] == "fake"
+    assert rec.totals().get("citegate.fallbacks", 0) == 0
+
+
+def test_otlp_endpoint_needs_a_scheme() -> None:
+    from pydantic import ValidationError
+
+    from citegate.config import Settings
+
+    with pytest.raises(ValidationError):
+        Settings(CITEGATE_OTLP_ENDPOINT="127.0.0.1:4318")
+    assert Settings(CITEGATE_OTLP_ENDPOINT="").otlp_endpoint is None

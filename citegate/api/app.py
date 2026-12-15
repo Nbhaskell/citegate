@@ -146,7 +146,10 @@ def create_app(
                 tel.cost.add(entry.cost_microusd, labels)
                 if entry.cache_hit:
                     tel.cache_hits.add(1, labels)
-                if entry.model_answered and len(entry.attempts) > 1:
+                skipped = {"ok", "hosted_off"}  # a hosted_off skip is not a failure
+                if entry.model_answered and any(
+                    a["outcome"] not in skipped for a in entry.attempts
+                ):
                     tel.fallbacks.add(1, labels)
                 span.set_attributes(
                     {
@@ -197,6 +200,8 @@ def create_app(
 
     async def ledgered(request: Request, key: Key) -> ApiKey:
         """A chat request with a valid key gets a ledger row, whatever its answer (D-027)."""
+        # shortcut: 400 answers come before the rate limit (TRD section 4), so a key holder can add
+        # rows without limit; keys are issued by the operator and revocable. Revisit in Phase 7.
         request.state.entry = ledger.Entry(request.state.request_id, key.id)
         return key
 

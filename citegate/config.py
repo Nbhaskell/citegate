@@ -34,11 +34,13 @@ class Settings(BaseSettings):
     otlp_endpoint: str | None = Field(default=None, validation_alias="CITEGATE_OTLP_ENDPOINT")
     otlp_headers: SecretStr | None = Field(default=None, validation_alias="CITEGATE_OTLP_HEADERS")
 
-    @field_validator("ollama_url")
+    @field_validator("ollama_url", "otlp_endpoint")
     @classmethod
-    def http_only(cls, value: str) -> str:
+    def http_only(cls, value: str | None) -> str | None:
+        if not value:
+            return None
         if not value.startswith(("http://", "https://")):
-            raise ValueError("CITEGATE_OLLAMA_URL must start with http:// or https://")
+            raise ValueError("the URL must start with http:// or https://")
         return value.rstrip("/")
 
     @property

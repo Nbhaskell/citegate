@@ -21,6 +21,7 @@ from opentelemetry.trace import Span
 from citegate import __version__
 
 EXPORT_INTERVAL_MS = 10_000
+EXPORT_TIMEOUT_S = 5  # also bounds the flush at shutdown when the collector is down
 
 
 def parse_headers(text: str | None) -> dict[str, str]:
@@ -44,11 +45,15 @@ class Telemetry:
         readers: list[MetricReader] = []
         if endpoint:
             base = endpoint.rstrip("/")
-            exporter: SpanExporter = OTLPSpanExporter(f"{base}/v1/traces", headers=headers)
+            exporter: SpanExporter = OTLPSpanExporter(
+                f"{base}/v1/traces", headers=headers, timeout=EXPORT_TIMEOUT_S
+            )
             self.tracer_provider.add_span_processor(BatchSpanProcessor(exporter))
             readers.append(
                 PeriodicExportingMetricReader(
-                    OTLPMetricExporter(f"{base}/v1/metrics", headers=headers),
+                    OTLPMetricExporter(
+                        f"{base}/v1/metrics", headers=headers, timeout=EXPORT_TIMEOUT_S
+                    ),
                     export_interval_millis=EXPORT_INTERVAL_MS,
                 )
             )

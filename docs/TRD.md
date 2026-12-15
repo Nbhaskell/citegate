@@ -84,7 +84,7 @@ Ports: API `127.0.0.1:8500`, web dev server `127.0.0.1:5178` (siblings use 8000 
 2. Validate the body against the OpenAI-compatible schema. `stream: true`: 400.
 3. Rate limit: a fixed one-minute window counter per key in Postgres (`INSERT ... ON CONFLICT ... RETURNING`). Over the limit: 429 with `Retry-After`.
 4. Cache: hash of the normalized body and the rule name. Hit: return the stored response, record a ledger row with cost 0 and `cache_hit = true`.
-5. Route: the rule named by `X-CiteGate-Tag` (or the default) gives an ordered list of `(provider, model, timeout_s)`.
+5. Route: the rule named by `X-CiteGate-Tag`; without the header, the rule named like the request's `model`, else the default rule (D-025). An unknown tag: 404. The rule gives an ordered list of `(provider, model, timeout_s)`.
 6. For each model in order: skip it if its circuit is open; for a hosted model, reserve the maximum cost against the key's and the global daily budget in one transaction (not enough budget: 402, no call made); call it with its timeout; on success, validate the response (tool calls name listed tools and carry JSON arguments) and stop; on failure, record the attempt, update the circuit and try the next model.
 7. All models failed: 502 with the list of attempts (no provider text).
 8. Write the ledger row (real tokens and cost; the unused reservation is released), end the trace, and return the response with `X-Request-ID`, `X-CiteGate-Model` and `X-CiteGate-Cost-Microusd`.
@@ -186,5 +186,5 @@ Money is stored as integer micro-dollars, as in CiteFlow. Prompt and response te
 ## 14. Open technical questions
 
 1. Rate limit window: fixed one-minute window (simple, a burst at the edge) or sliding? Default fixed; recorded as a decision.
-2. Normalizing requests for the cache key: which fields are left out (for example `user`)? Decided in Phase 3.
+2. Normalizing requests for the cache key: decided in Phase 3 (D-025): the rule name, messages, tools, temperature and max_tokens; `model` and unknown fields such as `user` are left out.
 3. Cloud Run concurrency and max instances for the demo: chosen from the Phase 7 load test.

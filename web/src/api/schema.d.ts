@@ -45,7 +45,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Models */
+        /**
+         * Models
+         * @description The rules a request can name in `model`, with the provider of the first usable step.
+         */
         get: operations["models_v1_models_get"];
         put?: never;
         post?: never;

@@ -774,6 +774,7 @@
     },
     "/v1/models": {
       "get": {
+        "description": "The rules a request can name in `model`, with the provider of the first usable step.",
         "operationId": "models_v1_models_get",
         "responses": {
           "200": {

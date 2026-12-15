@@ -47,3 +47,6 @@ All 236 installed npm packages were checked on 2026-12-15. Three need a note, th
 
 ### D-014. CI
 `.github/workflows/ci.yml` is CiteFlow's workflow: a Python job (ruff check, ruff format check, mypy, pytest, the personal-information check on every tracked file, and the gitleaks scan of the full history, which needs `fetch-depth: 0`) and a web job (ESLint, TypeScript, Vitest, and a regenerate-and-diff of the API types). Actions are at major version 7 (`checkout` 7.0.1, `setup-python` 7.1.0 and `setup-node` 7.2.0 were the latest on 2026-12-15). No job needs a model, a database or a network service. The same commands pass locally, and the pinned requirements install into a fresh virtual environment with `pip check` clean.
+
+### D-015. First CI result and Phase 0 acceptance
+The private repository `Nbhaskell/citegate` was created on 2026-12-15. The first CI run on commit `5dd440d` passed: Python job 24 s, web job 12 s. Phase 0 acceptance checked on 2026-12-15: 93 Python tests and 7 web tests pass; ruff, ruff format, mypy, ESLint and TypeScript are clean; `/api/status` answers and the web page shows it through the proxy; the environment check reports every item present; the hooks refused a fake email and user path, a token-shaped string, an attribution line and first-person wording. Phase 1 has not started.

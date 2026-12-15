@@ -16,6 +16,7 @@ import httpx2
 from fastapi import Depends, FastAPI, Request, Response
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.staticfiles import StaticFiles
 
 from citegate import __version__, cache, ledger
 from citegate.api import admin, errors
@@ -108,7 +109,10 @@ def create_app(
         https_only=settings.deployed,
     )
     if client is not None:
-        providers = {"ollama": OllamaProvider(settings.ollama_url, client), "fake": FakeProvider()}
+        providers = {
+            "ollama": OllamaProvider(settings.ollama_url, client, settings.ollama_headers),
+            "fake": FakeProvider(),
+        }
         if settings.allow_hosted:
             key = settings.anthropic_api_key
             sdk = anthropic.AsyncAnthropic(api_key=key.get_secret_value() if key else None)
@@ -422,4 +426,7 @@ def create_app(
         return answer
 
     app.include_router(admin.router(settings, db))
+    if settings.web_dir is not None:
+        # Mounted last, so /v1 and /api win; index.html at /, the hash router does the rest.
+        app.mount("/", StaticFiles(directory=settings.web_dir, html=True), name="web")
     return app

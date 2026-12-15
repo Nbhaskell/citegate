@@ -41,8 +41,6 @@ class LoginLimiter:
     the oldest failure leaves the window.
 
     shortcut: in memory and per instance; several Cloud Run instances would need it in Postgres.
-    Behind Cloud Run's front end request.client is the proxy: choose the client address source
-    (X-Forwarded-For) in Phase 6.
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
@@ -190,6 +188,15 @@ def same_origin(request: Request) -> None:
         raise GatewayError(403, "bad_origin", "Requests from other sites are refused.")
 
 
+def client_address(request: Request, deployed: bool) -> str:
+    """Behind Cloud Run, request.client is Google's front end, which appends the caller's
+    address as the last X-Forwarded-For entry; earlier entries come from the caller and can lie."""
+    forwarded = request.headers.get("x-forwarded-for")
+    if deployed and forwarded:
+        return forwarded.rsplit(",", 1)[-1].strip()
+    return request.client.host if request.client else "unknown"
+
+
 def require_admin(request: Request) -> None:
     if request.session.get("admin") is not True:
         request.session.clear()
@@ -221,7 +228,7 @@ def router(settings: Settings, pool: Callable[[], asyncpg.Pool]) -> APIRouter:
                 "admin_not_configured",
                 "Set CITEGATE_ADMIN_PASSWORD_HASH to use the dashboard.",
             )
-        client = request.client.host if request.client else "unknown"
+        client = client_address(request, settings.deployed)
         if limiter.blocked(client):
             raise GatewayError(429, "too_many_attempts", "Too many failed logins. Try again later.")
         try:

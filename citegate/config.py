@@ -4,6 +4,7 @@ Only the settings that exist so far are here; each phase adds the ones it uses.
 """
 
 from decimal import Decimal
+from pathlib import Path
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,6 +22,13 @@ class Settings(BaseSettings):
 
     ollama_url: str = Field(
         default="http://127.0.0.1:11434", validation_alias="CITEGATE_OLLAMA_URL"
+    )
+    # Cloudflare Access service token for the tunnel to the home PC (Phase 6); both or neither.
+    ollama_access_id: SecretStr | None = Field(
+        default=None, validation_alias="CITEGATE_OLLAMA_ACCESS_ID"
+    )
+    ollama_access_secret: SecretStr | None = Field(
+        default=None, validation_alias="CITEGATE_OLLAMA_ACCESS_SECRET"
     )
     # Hosted calls send prompt text to a third party and cost money, so they are opt-in.
     allow_hosted: bool = Field(default=False, validation_alias="CITEGATE_ALLOW_HOSTED")
@@ -43,6 +51,9 @@ class Settings(BaseSettings):
     session_secret: SecretStr | None = Field(
         default=None, min_length=32, validation_alias="CITEGATE_SESSION_SECRET"
     )
+    # The built dashboard (web/dist) to serve at /; set in the container image. Empty: not served
+    # (locally the Vite dev server shows it).
+    web_dir: Path | None = Field(default=None, validation_alias="CITEGATE_WEB_DIR")
     # True in the cloud: secure cookies, and the session secret and admin hash are required.
     deployed: bool = Field(default=False, validation_alias="CITEGATE_DEPLOYED")
 
@@ -54,6 +65,21 @@ class Settings(BaseSettings):
         if not value.startswith(("http://", "https://")):
             raise ValueError("the URL must start with http:// or https://")
         return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def access_token_pair(self) -> "Settings":
+        if (self.ollama_access_id is None) != (self.ollama_access_secret is None):
+            raise ValueError("set both CITEGATE_OLLAMA_ACCESS_ID and CITEGATE_OLLAMA_ACCESS_SECRET")
+        return self
+
+    @property
+    def ollama_headers(self) -> dict[str, str]:
+        if self.ollama_access_id is None or self.ollama_access_secret is None:
+            return {}
+        return {
+            "CF-Access-Client-Id": self.ollama_access_id.get_secret_value(),
+            "CF-Access-Client-Secret": self.ollama_access_secret.get_secret_value(),
+        }
 
     @model_validator(mode="after")
     def deployed_needs_secrets(self) -> "Settings":

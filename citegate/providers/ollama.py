@@ -112,16 +112,22 @@ class OllamaProvider:
     name = "ollama"
     hosted = False
 
-    def __init__(self, url: str, client: httpx2.AsyncClient) -> None:
+    def __init__(
+        self, url: str, client: httpx2.AsyncClient, headers: dict[str, str] | None = None
+    ) -> None:
         self.url = url.rstrip("/")
         self.client = client
+        self.headers = headers or {}  # the Cloudflare Access service token, behind the tunnel
         self._thinks: dict[str, bool] = {}
 
     async def _model_thinks(self, model: str, timeout_s: float) -> bool:
         """Whether the model takes `think` (Ollama refuses it for other models). Asked once."""
         if model not in self._thinks:
             r = await self.client.post(
-                f"{self.url}/api/show", json={"model": model}, timeout=timeout_s
+                f"{self.url}/api/show",
+                json={"model": model},
+                headers=self.headers,
+                timeout=timeout_s,
             )
             r.raise_for_status()
             self._thinks[model] = "thinking" in (r.json().get("capabilities") or [])
@@ -140,7 +146,9 @@ class OllamaProvider:
         try:
             if await self._model_thinks(model, timeout_s):
                 payload["think"] = True  # keeps qwen3's reasoning out of the reply text
-            r = await self.client.post(f"{self.url}/api/chat", json=payload, timeout=timeout_s)
+            r = await self.client.post(
+                f"{self.url}/api/chat", json=payload, headers=self.headers, timeout=timeout_s
+            )
             r.raise_for_status()
             return from_ollama(r.json())
         except httpx2.HTTPStatusError as error:

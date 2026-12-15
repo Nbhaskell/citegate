@@ -26,7 +26,7 @@ Something taken as true for planning. Check each one; if it turns out false, mov
 
 | Id | Assumption | How it is checked | Status |
 |---|---|---|---|
-| A-01 | CiteFlow's runner accepts a provider object, so a harness can run it through the gateway without editing CiteFlow | Phase 1: one dev scenario end to end | Closed 2026-12-15: `dev-clean_match-01` ran through the gateway on the local model and the fake provider with CiteFlow's `run_one` and an unedited checkout (D-019) |
+| A-01 | CiteFlow's runner accepts a provider object, so a harness can run it through the gateway without editing CiteFlow | Phase 1: one dev scenario end to end | Closed 2026-12-15: `dev-clean_match-01` ran through the gateway on the local model and the fake provider with CiteFlow's `run_one` and an unedited checkout (D-020) |
 | A-02 | CiteFlow's scorer reads cost correctly from runs made through the gateway | Phase 1: score one run file | Closed 2026-12-15: the scorer reads cost from each record; the fake run showed $0.0024 for 20 calls. The provider name must still be `ollama`, `anthropic` or `fake` (D-018) |
 | A-03 | CiteTune's sealed set rebuilds with the same SHA-256 | Phase 8: rebuild and compare | Open |
 | A-04 | Postgres alone meets the latency targets at demo load (D-001) | Phase 7 load test | Open |

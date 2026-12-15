@@ -10,7 +10,7 @@ CiteGate is an LLM gateway: one OpenAI-compatible endpoint between applications 
 
 ## Status
 
-Phases 0 (repository and tooling) and 1 (gateway core and providers) are done. The API answers `GET /api/status`, `GET /v1/models` and `POST /v1/chat/completions` (OpenAI shape, tool calls, no streaming) on one fixed route: the local CiteTune model through Ollama, or the fake provider. No hosted model is reachable yet, and there are no keys: the API listens on `127.0.0.1` only. Keys, limits, cache, tracing, dashboard and cloud deployment are built in Phases 2 to 9. See `docs/IMPLEMENTATION_PLAN.md`.
+Phases 0 (repository and tooling) and 1 (gateway core and providers) are done. The API answers `GET /api/status`, `GET /v1/models` and `POST /v1/chat/completions` (OpenAI shape, tool calls, no streaming) on one fixed route: the local CiteTune model through Ollama, or the fake provider. No hosted model is reachable yet, and there are no keys: the API listens on `127.0.0.1` only. Keys, limits, cache, tracing, dashboard and cloud deployment are built in Phases 2 to 9. Phase 1 acceptance: one CiteFlow dev scenario ran through the gateway on the local model and on the fake provider, and CiteFlow's scorer read the run files with their cost (`docs/DECISIONS.md` D-020). See `docs/IMPLEMENTATION_PLAN.md`.
 
 ## Run it (Windows, PowerShell)
 

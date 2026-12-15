@@ -5,7 +5,7 @@ Only the settings that exist so far are here; each phase adds the ones it uses.
 
 from decimal import Decimal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MICRO = 1_000_000
@@ -33,6 +33,18 @@ class Settings(BaseSettings):
     # Empty: spans and metrics are not sent (tracing off). Local collector: http://127.0.0.1:4318
     otlp_endpoint: str | None = Field(default=None, validation_alias="CITEGATE_OTLP_ENDPOINT")
     otlp_headers: SecretStr | None = Field(default=None, validation_alias="CITEGATE_OTLP_HEADERS")
+    # The one dashboard login (D-029): an argon2 hash from `python -m citegate.db hash-password`.
+    # Empty: the admin login answers 503 and the dashboard cannot be used.
+    admin_password_hash: SecretStr | None = Field(
+        default=None, validation_alias="CITEGATE_ADMIN_PASSWORD_HASH"
+    )
+    # Signs the session cookie. Empty (local only): a random key at each start, so sessions end
+    # when the API restarts.
+    session_secret: SecretStr | None = Field(
+        default=None, min_length=32, validation_alias="CITEGATE_SESSION_SECRET"
+    )
+    # True in the cloud: secure cookies, and the session secret and admin hash are required.
+    deployed: bool = Field(default=False, validation_alias="CITEGATE_DEPLOYED")
 
     @field_validator("ollama_url", "otlp_endpoint")
     @classmethod
@@ -42,6 +54,14 @@ class Settings(BaseSettings):
         if not value.startswith(("http://", "https://")):
             raise ValueError("the URL must start with http:// or https://")
         return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def deployed_needs_secrets(self) -> "Settings":
+        if self.deployed and (self.session_secret is None or self.admin_password_hash is None):
+            raise ValueError(
+                "CITEGATE_DEPLOYED needs CITEGATE_SESSION_SECRET and CITEGATE_ADMIN_PASSWORD_HASH"
+            )
+        return self
 
     @property
     def global_daily_limit_microusd(self) -> int:

@@ -59,7 +59,7 @@ def db(database: str) -> Iterator[str]:
         await conn.execute("DELETE FROM routes WHERE name <> ALL($1::text[])", SEEDED_RULES)
         await conn.execute("UPDATE routes SET is_default = (name = $1)", SEEDED_RULES[0])
         return await conn.execute(
-            "TRUNCATE api_keys, rate_windows, budget_days, cache_entries, requests"
+            "TRUNCATE api_keys, rate_windows, budget_days, cache_entries, requests, load_tests"
             " RESTART IDENTITY CASCADE"
         )
 

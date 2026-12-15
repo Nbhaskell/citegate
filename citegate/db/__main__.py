@@ -3,19 +3,24 @@
 python -m citegate.db migrate
 python -m citegate.db add-key NAME [--rate 60] [--daily-usd 0.10]
 python -m citegate.db revoke-key NAME
+python -m citegate.db hash-password      (asks for the dashboard password; prints its hash)
+python -m citegate.db seed-demo          (adds synthetic dashboard data)
 """
 
 import argparse
 import asyncio
+import getpass
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 import asyncpg
 
+from citegate.api.admin import hasher
 from citegate.auth.keys import create_key, revoke_key
 from citegate.config import MICRO, Settings
-from citegate.db import migrate
+from citegate.db import demo, migrate
 
 
 async def run(url: str, args: argparse.Namespace) -> int:
@@ -24,6 +29,9 @@ async def run(url: str, args: argparse.Namespace) -> int:
         if args.command == "migrate":
             applied = await migrate(conn)
             print("Applied: " + ", ".join(applied) if applied else "Up to date.")
+        elif args.command == "seed-demo":
+            rows, tests = await demo.seed(conn, datetime.now(UTC))
+            print(f"Added {rows} synthetic ledger rows and {tests} synthetic load tests.")
         elif args.command == "add-key":
             try:
                 key = await create_key(conn, args.name, args.rate, int(args.daily_usd * MICRO))
@@ -63,7 +71,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     revoke = sub.add_parser("revoke-key", help="revoke an API key")
     revoke.add_argument("name")
+    sub.add_parser("hash-password", help="print the argon2 hash of a dashboard password")
+    sub.add_parser("seed-demo", help="add synthetic keys, ledger rows and load tests")
     args = parser.parse_args(argv)
+    if args.command == "hash-password":
+        password = getpass.getpass("Dashboard password (at least 12 characters): ")
+        if len(password) < 12 or password != getpass.getpass("Again: "):
+            print("Too short, or the two entries differ.", file=sys.stderr)
+            return 1
+        print("Put this in .env as CITEGATE_ADMIN_PASSWORD_HASH (single quotes keep the $ signs):")
+        print(f"CITEGATE_ADMIN_PASSWORD_HASH='{hasher.hash(password)}'")
+        return 0
     if args.command == "add-key" and args.rate <= 0:
         parser.error("--rate must be above 0")
 

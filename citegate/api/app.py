@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import secrets
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -14,9 +15,10 @@ import asyncpg
 import httpx2
 from fastapi import Depends, FastAPI, Request, Response
 from pydantic import BaseModel
+from starlette.middleware.sessions import SessionMiddleware
 
 from citegate import __version__, cache, ledger
-from citegate.api import errors
+from citegate.api import admin, errors
 from citegate.api.errors import Attempt, ErrorBody, GatewayError
 from citegate.api.schemas import ChatRequest, ChatResponse, Choice, ModelCard, ModelList, Usage
 from citegate.auth.keys import ApiKey, find_key
@@ -32,7 +34,7 @@ from citegate.routing.circuit import CircuitBreaker
 from citegate.routing.rules import Rule, Step
 from citegate.telemetry import Telemetry, parse_headers
 
-# No login exists until Phase 5, so the API listens on this machine only.
+# Locally the API listens on this machine only; the cloud container sets its own host (Phase 6).
 HOST = "127.0.0.1"
 PORT = 8500
 
@@ -96,6 +98,15 @@ def create_app(
 
     app = FastAPI(title="CiteGate API", version=__version__, lifespan=lifespan)
     errors.install(app)
+    secret = settings.session_secret
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=secret.get_secret_value() if secret else secrets.token_urlsafe(32),
+        session_cookie="citegate_session",
+        max_age=admin.SESSION_SECONDS,
+        same_site="strict",
+        https_only=settings.deployed,
+    )
     if client is not None:
         providers = {"ollama": OllamaProvider(settings.ollama_url, client), "fake": FakeProvider()}
         if settings.allow_hosted:
@@ -410,4 +421,5 @@ def create_app(
         response.headers[COST_HEADER] = str(entry.cost_microusd)
         return answer
 
+    app.include_router(admin.router(settings, db))
     return app

@@ -4,27 +4,37 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Annotated
 
+import anthropic
+import asyncpg
 import httpx2
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from pydantic import BaseModel
 
 from citegate import __version__
 from citegate.api import errors
 from citegate.api.errors import Attempt, ErrorBody, GatewayError
 from citegate.api.schemas import ChatRequest, ChatResponse, Choice, ModelCard, ModelList, Usage
-from citegate.config import Settings
+from citegate.auth.keys import ApiKey, find_key
+from citegate.config import MICRO, Settings
+from citegate.db import create_pool
+from citegate.limits import budget, rate
+from citegate.providers.anthropic import AnthropicProvider
 from citegate.providers.base import Provider, ProviderError, RequestRefused
 from citegate.providers.fake import FakeProvider
 from citegate.providers.ollama import OllamaProvider
 
-# No keys or login exist until Phases 2 and 5, so the API listens on this machine only.
+# No login exists until Phase 5, so the API listens on this machine only.
 HOST = "127.0.0.1"
 PORT = 8500
 
 MODEL_HEADER = "X-CiteGate-Model"
 COST_HEADER = "X-CiteGate-Cost-Microusd"
 LOCAL_MODEL = "citetune-q4-half-flag4:4b"
+HOSTED_MODEL = "claude-haiku-5-5"
 
 
 @dataclass(frozen=True)
@@ -32,13 +42,15 @@ class Step:
     provider: str
     model: str
     timeout_s: float
+    hosted: bool = False
 
 
-# Phase 1's one fixed route; the request's `model` picks the step. There is no hosted step:
-# a hosted call must reserve its cost against a budget, and budgets come in Phase 2.
+# The one fixed route; the request's `model` picks the step (D-017). The hosted step is off
+# unless CITEGATE_ALLOW_HOSTED=true, and each call reserves its maximum cost first (D-023).
 ROUTE: dict[str, Step] = {
     LOCAL_MODEL: Step("ollama", LOCAL_MODEL, 600.0),  # a long agent turn on a local GPU
     "fake": Step("fake", "fake", 30.0),
+    HOSTED_MODEL: Step("anthropic", HOSTED_MODEL, 120.0, hosted=True),
 }
 
 
@@ -57,60 +69,150 @@ class Status(BaseModel):
 
 
 ERRORS: dict[int | str, dict[str, object]] = {
-    s: {"model": ErrorBody} for s in (400, 403, 404, 500, 502)
+    s: {"model": ErrorBody} for s in (400, 401, 402, 403, 404, 429, 500, 502, 503)
 }
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
 
 
 def create_app(settings: Settings, providers: dict[str, Provider] | None = None) -> FastAPI:
     client = httpx2.AsyncClient() if providers is None else None
+    pool: asyncpg.Pool | None = None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        yield
-        if client is not None:
-            await client.aclose()
+        nonlocal pool
+        if settings.database_url is not None:
+            pool = await create_pool(settings.database_url.get_secret_value())
+        try:
+            yield
+        finally:
+            if pool is not None:
+                await pool.close()
+            if client is not None:
+                await client.aclose()
 
     app = FastAPI(title="CiteGate API", version=__version__, lifespan=lifespan)
     errors.install(app)
     if client is not None:
         providers = {"ollama": OllamaProvider(settings.ollama_url, client), "fake": FakeProvider()}
+        if settings.allow_hosted:
+            key = settings.anthropic_api_key
+            sdk = anthropic.AsyncAnthropic(api_key=key.get_secret_value() if key else None)
+            providers["anthropic"] = AnthropicProvider(sdk, allow_hosted=True)
     assert providers is not None
 
+    def db() -> asyncpg.Pool:
+        if pool is None:
+            raise GatewayError(503, "database_not_configured", "Set CITEGATE_DATABASE_URL.")
+        return pool
+
+    async def authenticate(request: Request) -> ApiKey:
+        """Key check (401), before the body is checked."""
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        async with db().acquire() as conn:
+            key = await find_key(conn, token.strip()) if scheme.lower() == "bearer" else None
+            if key is None:
+                raise GatewayError(
+                    401,
+                    "invalid_api_key",
+                    "Missing, unknown or revoked API key.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        return key
+
+    async def limit_rate(key: ApiKey) -> None:
+        """Rate limit (429), after the body is checked (docs/TRD.md section 4)."""
+        async with db().acquire() as conn:
+            wait = await rate.hit(conn, key.id, key.rate_per_minute, utc_now())
+        if wait is not None:
+            raise GatewayError(
+                429, "rate_limited", "Too many requests.", headers={"Retry-After": str(wait)}
+            )
+
+    Key = Annotated[ApiKey, Depends(authenticate)]
+
     @app.get("/api/status")
-    def status() -> Status:
+    async def status() -> Status:
+        database = spend = None
+        if pool is not None:
+            try:
+                async with pool.acquire() as conn:
+                    micro = await budget.spent_today(conn, utc_now().date())
+                database, spend = "ok", str(Decimal(micro) / MICRO)
+            except (OSError, asyncpg.PostgresError):
+                database = "error"
         return Status(
             service="citegate",
             version=__version__,
             allow_hosted=settings.allow_hosted,
             synthetic_data=True,
             providers=None,
-            database=None,
+            database=database,
             tracing=None,
-            spend_usd_today=None,
+            spend_usd_today=spend,
         )
 
     @app.get("/v1/models", responses=ERRORS)
-    def models() -> ModelList:
-        return ModelList(data=[ModelCard(id=m, owned_by=s.provider) for m, s in ROUTE.items()])
+    async def models(key: Key) -> ModelList:
+        await limit_rate(key)
+        return ModelList(
+            data=[
+                ModelCard(id=m, owned_by=s.provider)
+                for m, s in ROUTE.items()
+                if settings.allow_hosted or not s.hosted
+            ]
+        )
 
     @app.post("/v1/chat/completions", responses=ERRORS)
     async def chat_completions(
-        body: ChatRequest, request: Request, response: Response
+        body: ChatRequest, request: Request, response: Response, key: Key
     ) -> ChatResponse:
         if body.stream:
             raise GatewayError(400, "stream_not_supported", "Streaming is not supported.")
+        await limit_rate(key)
         step = ROUTE.get(body.model)
         if step is None:
             raise GatewayError(404, "model_not_found", "Unknown model; see GET /v1/models.")
+        if step.hosted and not settings.allow_hosted:
+            raise GatewayError(403, "hosted_not_allowed", "Hosted models are off.")
+        provider = providers[step.provider]
+        reservation = None
+        spent = 0
         try:
-            done = await providers[step.provider].complete(body, step.model, step.timeout_s)
+            if step.hosted:
+                amount = provider.max_cost_microusd(body, step.model)
+                async with db().acquire() as conn:
+                    reservation = await budget.reserve(
+                        conn,
+                        key.id,
+                        key.daily_limit_microusd,
+                        settings.global_daily_limit_microusd,
+                        amount,
+                        utc_now().date(),
+                    )
+                spent = reservation.amount_microusd  # counted in full unless the call says less
+            done = await provider.complete(body, step.model, step.timeout_s)
+            spent = done.cost_microusd
+        except budget.BudgetExceeded as over:
+            raise GatewayError(
+                402, "budget_exceeded", f"Not enough {over.scope} budget left today."
+            ) from None
         except RequestRefused as refused:
+            spent = 0  # refused before any network call
             raise GatewayError(refused.status, refused.code, refused.message) from None
         except ProviderError as failure:
+            # The call may have been billed, so the whole reservation counts as spent.
             attempt = Attempt(provider=step.provider, model=step.model, outcome=str(failure))
             raise GatewayError(
                 502, "all_models_failed", "Every model in the route failed.", [attempt]
             ) from None
+        finally:
+            if reservation is not None:
+                async with db().acquire() as conn:
+                    await budget.settle(conn, reservation, spent)
         response.headers[MODEL_HEADER] = step.model
         response.headers[COST_HEADER] = str(done.cost_microusd)
         return ChatResponse(

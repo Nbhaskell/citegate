@@ -14,7 +14,7 @@ Phases 0 (repository and tooling) and 1 (gateway core and providers) are done. T
 
 ## Run it (Windows, PowerShell)
 
-Needs Python 3.13 and Node.js 20.19 or newer. Later phases also need Docker (Postgres) and Ollama with the CiteTune model; the environment check reports what is missing.
+Needs Python 3.13, Node.js 20.19 or newer and Docker (Postgres). The local model also needs Ollama with the CiteTune model; the environment check reports what is missing.
 
 Set up once, from the repository root:
 
@@ -26,6 +26,21 @@ Copy-Item .env.example .env
 git config core.hooksPath .githooks
 .venv\Scripts\python.exe tools\secret_scan.py --fetch
 ```
+
+Start Postgres (port 5433), set `CITEGATE_DATABASE_URL=postgresql://citegate:citegate-local@127.0.0.1:5433/citegate` in `.env`, and apply the migrations:
+
+```powershell
+docker compose up -d
+.venv\Scripts\python.exe -m citegate.db migrate
+```
+
+Create an API key. It is printed once and stored only as a hash; `--daily-usd` is the key's hosted spending limit per UTC day:
+
+```powershell
+.venv\Scripts\python.exe -m citegate.db add-key demo-app --rate 60 --daily-usd 0.10
+```
+
+Revoke it with `.venv\Scripts\python.exe -m citegate.db revoke-key demo-app`.
 
 Start the API (http://127.0.0.1:8500/api/status):
 
@@ -45,7 +60,7 @@ Check the machine:
 .venv\Scripts\python.exe tools\check_env.py
 ```
 
-Run the checks:
+Run the checks (the database tests need `docker compose up -d`; without it they are skipped):
 
 ```powershell
 .venv\Scripts\pytest
@@ -67,10 +82,10 @@ git clone --branch v0.9-deploy-ready https://github.com/Nbhaskell/citeflow .tool
 py -3.13 -m venv .tools\citeflow\.venv; .tools\citeflow\.venv\Scripts\python.exe -m pip install -r .tools\citeflow\requirements.txt
 ```
 
-Then run a scenario on the fake provider or the local model (`--model citetune-q4-half-flag4:4b`). The run file goes to `data\runs\` and CiteFlow's scorer prints its report:
+Then run a scenario on the fake provider or the local model (`--model citetune-q4-half-flag4:4b`), with an API key in `CITEGATE_API_KEY`. The run file goes to `data\runs\` and CiteFlow's scorer prints its report:
 
 ```powershell
-$env:PYTHONPATH = ".tools\citeflow"; .tools\citeflow\.venv\Scripts\python.exe evaluation\citeflow_gateway.py --model fake
+$env:CITEGATE_API_KEY = "cg_..."; $env:PYTHONPATH = ".tools\citeflow"; .tools\citeflow\.venv\Scripts\python.exe evaluation\citeflow_gateway.py --model fake
 ```
 
 After an API change, regenerate the web types:

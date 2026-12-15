@@ -99,8 +99,8 @@ def test_from_openai_marks_a_cut_reply_as_failed() -> None:
 
 
 def test_provider_names_are_valid_citeflow_values() -> None:
-    assert GatewayProvider("fake").name == "fake"
-    local = GatewayProvider("citetune-q4-half-flag4:4b")
+    assert GatewayProvider("fake", "cg_test").name == "fake"
+    local = GatewayProvider("citetune-q4-half-flag4:4b", "cg_test")
     assert local.name == "ollama"
     assert local.model == "citegate/citetune-q4-half-flag4:4b"
     assert local.hosted is False

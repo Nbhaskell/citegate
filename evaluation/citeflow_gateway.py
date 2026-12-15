@@ -1,8 +1,10 @@
 """CiteFlow harness: CiteFlow's own loop, runner and scorer, with every model call sent through
 CiteGate's /v1/chat/completions (docs/TRD.md section 11). CiteFlow files are not edited.
 
-Run it in CiteFlow's virtual environment, with the API running, from the repository root:
+Run it in CiteFlow's virtual environment, with the API running, from the repository root, with
+a key from `python -m citegate.db add-key` in CITEGATE_API_KEY:
 
+    $env:CITEGATE_API_KEY = "cg_..."
     $env:PYTHONPATH = ".tools\\citeflow"
     .tools\\citeflow\\.venv\\Scripts\\python.exe evaluation\\citeflow_gateway.py --model fake
 
@@ -12,6 +14,7 @@ The translation functions import nothing from CiteFlow, so CiteGate's own tests 
 import argparse
 import contextlib
 import json
+import os
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -101,14 +104,17 @@ def from_openai(body: dict[str, Any], cost_microusd: int) -> dict[str, Any]:
 class GatewayProvider:
     """CiteFlow's `ModelProvider` protocol, served by CiteGate. Runs in CiteFlow's venv only."""
 
-    hosted = False  # no hosted route exists in Phase 1
+    hosted = False  # the harness runs only local and fake models
 
-    def __init__(self, model: str, url: str = GATEWAY, client: httpx2.Client | None = None):
+    def __init__(
+        self, model: str, key: str, url: str = GATEWAY, client: httpx2.Client | None = None
+    ):
         self.gateway_model = model
         self.name = NAMES.get(model, DEFAULT_NAME)
         self.model: str | None = f"citegate/{model}"
         self.url = url.rstrip("/")
         self.client = client or httpx2.Client(timeout=TIMEOUT_S)
+        self.headers = {"Authorization": f"Bearer {key}"}
 
     def complete(self, system: str, messages: list[dict[str, Any]], tools: list[Any]) -> Any:
         from citeflow.providers.base import ModelReply, ProviderError, ToolCall
@@ -117,6 +123,7 @@ class GatewayProvider:
             r = self.client.post(
                 f"{self.url}/v1/chat/completions",
                 json=to_openai(self.gateway_model, system, messages, tools),
+                headers=self.headers,
             )
         except httpx2.HTTPError as error:
             raise ProviderError(f"Gateway call failed: {type(error).__name__}.") from None
@@ -152,7 +159,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--gateway", default=GATEWAY)
     args = parser.parse_args(argv)
 
-    provider = GatewayProvider(args.model, args.gateway)
+    key = os.environ.get("CITEGATE_API_KEY")
+    if not key:
+        raise SystemExit("Set CITEGATE_API_KEY to a key from: python -m citegate.db add-key NAME")
+    provider = GatewayProvider(args.model, key, args.gateway)
     settings = Settings(_env_file=None)  # CiteFlow's defaults; CiteGate's .env is not read
     golden_path = GOLDEN / "dev.json"
     golden = load_golden(golden_path)

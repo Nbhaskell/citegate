@@ -38,13 +38,19 @@ class ErrorBody(BaseModel):
 
 class GatewayError(Exception):
     def __init__(
-        self, status: int, code: str, message: str, attempts: list[Attempt] | None = None
+        self,
+        status: int,
+        code: str,
+        message: str,
+        attempts: list[Attempt] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
         self.attempts = attempts
+        self.headers = headers
 
 
 def _type(status: int) -> str:
@@ -86,7 +92,7 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(GatewayError)
     async def gateway_error(request: Request, exc: GatewayError) -> JSONResponse:
-        return error_response(request, exc.status, exc.code, exc.message, exc.attempts)
+        return error_response(request, exc.status, exc.code, exc.message, exc.attempts, exc.headers)
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> JSONResponse:

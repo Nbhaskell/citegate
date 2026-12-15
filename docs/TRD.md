@@ -87,7 +87,7 @@ Ports: API `127.0.0.1:8500`, web dev server `127.0.0.1:5178` (siblings use 8000 
 5. Route: the rule named by `X-CiteGate-Tag` (or the default) gives an ordered list of `(provider, model, timeout_s)`.
 6. For each model in order: skip it if its circuit is open; for a hosted model, reserve the maximum cost against the key's and the global daily budget in one transaction (not enough budget: 402, no call made); call it with its timeout; on success, validate the response (tool calls name listed tools and carry JSON arguments) and stop; on failure, record the attempt, update the circuit and try the next model.
 7. All models failed: 502 with the list of attempts (no provider text).
-8. Write the ledger row (real tokens and cost; the unused reservation is released), end the trace, and return the response with `X-Request-ID` and `X-CiteGate-Model`.
+8. Write the ledger row (real tokens and cost; the unused reservation is released), end the trace, and return the response with `X-Request-ID`, `X-CiteGate-Model` and `X-CiteGate-Cost-Microusd`.
 
 ## 5. Providers
 
@@ -95,8 +95,10 @@ Ports: API `127.0.0.1:8500`, web dev server `127.0.0.1:5178` (siblings use 8000 
 class Provider(Protocol):
     name: str
     def max_cost_microusd(self, request: ChatRequest, model: str) -> int: ...
-    async def complete(self, request: ChatRequest, model: str, timeout_s: float) -> ChatResponse: ...
+    async def complete(self, request: ChatRequest, model: str, timeout_s: float) -> Completion: ...
 ```
+
+`Completion` holds the assistant message, the finish reason, the token counts and the real cost in micro-dollars; the API layer builds the OpenAI response from it and adds the cost in the `X-CiteGate-Cost-Microusd` header (D-017).
 
 - **Ollama:** translate to and from `/api/chat` (tools included), so the provider works with any Ollama version the siblings use. Cost 0.
 - **Anthropic:** translate OpenAI messages and tools to the Messages API and back. Prices from a table in code for each allowed model; an unknown model is refused. Off unless `CITEGATE_ALLOW_HOSTED=true`.
@@ -162,7 +164,7 @@ Money is stored as integer micro-dollars, as in CiteFlow. Prompt and response te
 
 - **Load tests:** k6 scenarios against the fake provider (cache miss, cache hit, over-limit key, one provider failing), locally and on Cloud Run, including a cold start from zero. The report gives p50, p95, p99, error rate and the overhead the gateway adds, against the targets in PRD section 7.
 - **Routing evaluation:** a harness in `evaluation/` imports CiteFlow at its pinned commit, implements CiteFlow's `ModelProvider` protocol by calling the gateway's `/v1/chat/completions`, and calls CiteFlow's own run and score functions (CiteFlow's runner accepts a provider object), as CiteTune's sealed runner did. CiteFlow files are not edited. The test set is CiteTune's sealed set (100 scenarios), rebuilt from CiteTune's code and checked against its recorded SHA-256. Four rules are written down before any run; one pass each; plus one outage run.
-- Whether CiteFlow's scorer reads cost correctly from a provider named `citegate` is checked on one dev scenario in Phase 1.
+- CiteFlow's `Provider` enum accepts only `ollama`, `anthropic` and `fake`, and its database checks the value, so the harness names the provider behind the gateway and puts the gateway in the model name (`citegate/<model>`). The scorer reads cost from each record, not from the name; checked on one dev scenario in Phase 1 (D-018).
 
 ## 12. Security
 

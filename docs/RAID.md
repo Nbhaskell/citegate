@@ -18,6 +18,7 @@ Something that may happen and would hurt the project.
 | R-06 | The risk-escalation rule looks better than it is, because the same authors wrote the phrase list and the test injections | High | Medium | State it as a limit in the Phase 8 report | Open |
 | R-07 | First cloud deploy (IAM, OIDC) takes longer than planned | Medium | Medium | Follow the deploy steps in small checked parts; the local stack stays usable | Open |
 | R-08 | A copyleft dependency is added by mistake | Low | Medium | License check in each phase that adds a package | Open |
+| R-09 | A hosted route loses Claude's thinking blocks between turns, because the OpenAI shape has no field for them, so tool-use turns may fail or change behavior | Medium | Medium | Test a hosted tool-use conversation before the Phase 8 hosted runs; keep local routes as the default | Open |
 
 ## Assumptions
 
@@ -25,8 +26,8 @@ Something taken as true for planning. Check each one; if it turns out false, mov
 
 | Id | Assumption | How it is checked | Status |
 |---|---|---|---|
-| A-01 | CiteFlow's runner accepts a provider object, so a harness can run it through the gateway without editing CiteFlow | Phase 1: one dev scenario end to end | Open |
-| A-02 | CiteFlow's scorer reads cost correctly from a provider that is not `ollama` or `anthropic` | Phase 1: score one run file | Open |
+| A-01 | CiteFlow's runner accepts a provider object, so a harness can run it through the gateway without editing CiteFlow | Phase 1: one dev scenario end to end | Closed 2026-12-15: `dev-clean_match-01` ran through the gateway on the local model and the fake provider with CiteFlow's `run_one` and an unedited checkout (D-019) |
+| A-02 | CiteFlow's scorer reads cost correctly from runs made through the gateway | Phase 1: score one run file | Closed 2026-12-15: the scorer reads cost from each record; the fake run showed $0.0024 for 20 calls. The provider name must still be `ollama`, `anthropic` or `fake` (D-018) |
 | A-03 | CiteTune's sealed set rebuilds with the same SHA-256 | Phase 8: rebuild and compare | Open |
 | A-04 | Postgres alone meets the latency targets at demo load (D-001) | Phase 7 load test | Open |
 

@@ -10,7 +10,7 @@ CiteGate is an LLM gateway: one OpenAI-compatible endpoint between applications 
 
 ## Status
 
-Phase 0 (repository and tooling) is done. The API answers `GET /api/status` only, and the web page shows that status; the gateway routes, keys, limits, cache, tracing, dashboard and cloud deployment are built in Phases 1 to 9. See `docs/IMPLEMENTATION_PLAN.md`.
+Phases 0 (repository and tooling) and 1 (gateway core and providers) are done. The API answers `GET /api/status`, `GET /v1/models` and `POST /v1/chat/completions` (OpenAI shape, tool calls, no streaming) on one fixed route: the local CiteTune model through Ollama, or the fake provider. No hosted model is reachable yet, and there are no keys: the API listens on `127.0.0.1` only. Keys, limits, cache, tracing, dashboard and cloud deployment are built in Phases 2 to 9. See `docs/IMPLEMENTATION_PLAN.md`.
 
 ## Run it (Windows, PowerShell)
 
@@ -55,6 +55,22 @@ Run the checks:
 npm --prefix web run lint
 npm --prefix web run typecheck
 npm --prefix web test
+```
+
+Run one CiteFlow dev scenario through the gateway (the API must be running). CiteFlow is cloned at its pinned tag into `.tools\citeflow` with its own virtual environment, once:
+
+```powershell
+git clone --branch v0.9-deploy-ready https://github.com/Nbhaskell/citeflow .tools\citeflow
+```
+
+```powershell
+py -3.13 -m venv .tools\citeflow\.venv; .tools\citeflow\.venv\Scripts\python.exe -m pip install -r .tools\citeflow\requirements.txt
+```
+
+Then run a scenario on the fake provider or the local model (`--model citetune-q4-half-flag4:4b`). The run file goes to `data\runs\` and CiteFlow's scorer prints its report:
+
+```powershell
+$env:PYTHONPATH = ".tools\citeflow"; .tools\citeflow\.venv\Scripts\python.exe evaluation\citeflow_gateway.py --model fake
 ```
 
 After an API change, regenerate the web types:

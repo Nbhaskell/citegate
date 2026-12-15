@@ -149,9 +149,11 @@ function Edit({
           <input
             type="checkbox"
             checked={isDefault}
+            disabled={rule?.is_default}
             onChange={(e) => setIsDefault(e.target.checked)}
           />{" "}
           Default rule (for a model that names no rule)
+          {rule?.is_default && " – to change it, make another rule the default"}
         </label>
         {error && (
           <p className="field-error" role="alert">

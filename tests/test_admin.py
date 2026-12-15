@@ -106,6 +106,9 @@ def test_routes_read_and_write(admin: TestClient) -> None:
     bad = {"steps": [{"provider": "openai", "model": "x", "timeout_s": 5}], "cache_ttl_s": 0}
     error(admin.put("/api/admin/routes/x", json=bad), 400, "unknown_provider")
     error(admin.put("/api/admin/routes/x", json=rule | {"steps": []}), 400, "invalid_request")
+    # the default rule cannot be unset, only replaced
+    r = admin.put("/api/admin/routes/new-rule", json=rule | {"is_default": False})
+    error(r, 409, "default_required")
 
 
 def test_overview_requests_and_loadtests_on_demo_data(admin: TestClient) -> None:

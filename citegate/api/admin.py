@@ -6,6 +6,7 @@ Failed logins are limited per client address. Every write checks that the Origin
 sent, names this host. Answers hold names, counts, costs and outcomes, never prompt text.
 """
 
+import asyncio
 import json
 import time
 from collections import deque
@@ -40,6 +41,8 @@ class LoginLimiter:
     the oldest failure leaves the window.
 
     shortcut: in memory and per instance; several Cloud Run instances would need it in Postgres.
+    Behind Cloud Run's front end request.client is the proxy: choose the client address source
+    (X-Forwarded-For) in Phase 6.
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
@@ -222,7 +225,10 @@ def router(settings: Settings, pool: Callable[[], asyncpg.Pool]) -> APIRouter:
         if limiter.blocked(client):
             raise GatewayError(429, "too_many_attempts", "Too many failed logins. Try again later.")
         try:
-            ok: bool = hasher.verify(settings.admin_password_hash.get_secret_value(), body.password)
+            # about 45 ms of CPU: in a thread, so /v1 traffic does not wait for it
+            ok: bool = await asyncio.to_thread(
+                hasher.verify, settings.admin_password_hash.get_secret_value(), body.password
+            )
         except (VerificationError, InvalidHashError):
             ok = False
         if not ok:
@@ -402,6 +408,9 @@ def router(settings: Settings, pool: Callable[[], asyncpg.Pool]) -> APIRouter:
         if unknown:
             raise GatewayError(400, "unknown_provider", "Providers: " + ", ".join(PROVIDERS) + ".")
         async with conn.transaction():
+            was_default = await conn.fetchval("SELECT is_default FROM routes WHERE name = $1", name)
+            if was_default and not body.is_default:
+                raise GatewayError(409, "default_required", "Make another rule the default first.")
             if body.is_default:
                 await conn.execute("UPDATE routes SET is_default = false WHERE name <> $1", name)
             await conn.execute(

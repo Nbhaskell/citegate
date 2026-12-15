@@ -123,7 +123,9 @@ def test_overview_requests_and_loadtests_on_demo_data(admin: TestClient) -> None
     page = admin.get("/api/admin/requests?limit=50").json()
     assert len(page["rows"]) == 50 and page["next_before"] == page["rows"][-1]["id"]
     after = admin.get(f"/api/admin/requests?limit=50&before={page['next_before']}").json()
-    assert after["rows"][0]["id"] < page["next_before"]
+    times = [r["created_at"] for r in page["rows"] + after["rows"]]
+    assert times == sorted(times, reverse=True)  # newest first across the two pages
+    assert not {r["id"] for r in page["rows"]} & {r["id"] for r in after["rows"]}
     errors = admin.get("/api/admin/requests?outcome=error&limit=200").json()["rows"]
     assert errors and all(r["status"] >= 400 for r in errors)
     one = admin.get(f"/api/admin/requests/{page['rows'][0]['id']}").json()

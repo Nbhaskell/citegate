@@ -329,10 +329,12 @@ def router(settings: Settings, pool: Callable[[], asyncpg.Pool]) -> APIRouter:
         outcome: Annotated[str | None, Query(pattern="^(ok|error)$")] = None,
     ) -> RequestPage:
         rows = await conn.fetch(
-            REQUEST_SQL + " WHERE ($1::bigint IS NULL OR r.id < $1)"
+            # newest first by time; `before` is the id of the last row of the page before
+            REQUEST_SQL + " WHERE ($1::bigint IS NULL OR (r.created_at, r.id) <"
+            " (SELECT created_at, id FROM requests WHERE id = $1))"
             " AND ($2::text IS NULL OR k.name = $2)"
             " AND ($3::text IS NULL OR ($3 = 'error') = (r.status >= 400))"
-            " ORDER BY r.id DESC LIMIT $4",
+            " ORDER BY r.created_at DESC, r.id DESC LIMIT $4",
             before,
             key,
             outcome,

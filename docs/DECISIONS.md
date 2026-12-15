@@ -44,3 +44,6 @@ All 236 installed npm packages were checked on 2026-12-15. Three need a note, th
 
 ### D-013. Secret scan with a pinned gitleaks
 `tools/secret_scan.py` downloads gitleaks 8.30.1 (MIT; the latest release on 2026-12-15) from its GitHub release into the git-ignored `.tools/` folder and checks it against SHA-256 values pinned in the script, so nothing is installed outside the project and a changed download is refused. The pre-commit hook scans staged files; CI scans the full history. `.gitleaks.toml` extends gitleaks' built-in rules and adds no allowlist. Findings are redacted, so a found secret is never printed. A missing gitleaks fails the hook instead of skipping it. The first full-history scan (6 commits) found nothing.
+
+### D-014. CI
+`.github/workflows/ci.yml` is CiteFlow's workflow: a Python job (ruff check, ruff format check, mypy, pytest, the personal-information check on every tracked file, and the gitleaks scan of the full history, which needs `fetch-depth: 0`) and a web job (ESLint, TypeScript, Vitest, and a regenerate-and-diff of the API types). Actions are at major version 7 (`checkout` 7.0.1, `setup-python` 7.1.0 and `setup-node` 7.2.0 were the latest on 2026-12-15). No job needs a model, a database or a network service. The same commands pass locally, and the pinned requirements install into a fresh virtual environment with `pip check` clean.

@@ -151,7 +151,9 @@ cloudflared tunnel route dns citegate-ollama ollama.example.com
 ```
 
 2. Copy `deploy/cloudflared.example.yml` to `%USERPROFILE%\.cloudflared\config.yml` and fill in the tunnel id and hostname. Ollama stays on `127.0.0.1`; the tunnel sends `Host: localhost`, which Ollama needs.
-3. In the Cloudflare Zero Trust dashboard: Access, Service Auth, make a service token `citegate-gateway`. Then Access, Applications, add a self-hosted application for `ollama.example.com` with one policy: action **Service Auth**, include that service token. No other rule, so a browser or a request without the token is refused.
+3. In the Cloudflare Zero Trust dashboard (Free plan), **before the tunnel runs for the first time**:
+   - Zero Trust, Access controls, Service credentials: make a service token `citegate-gateway`. The secret is shown once.
+   - Zero Trust, Access controls, Applications, Add an application, Self-hosted and private: public hostname `ollama.example.com`, one policy `gateway only` with action **Service Auth** and the include rule **Service Token** = `citegate-gateway`. No other policy. Check that the application shows in the Applications list after the save: until then, the hostname is open to anyone while the tunnel runs.
 4. Add the token to Secret Manager and tell Terraform about it, in `terraform.tfvars`:
 
 ```hcl
@@ -179,6 +181,12 @@ terraform apply
 
 ```powershell
 cloudflared tunnel run citegate-ollama
+```
+
+6. Check it before anything uses it. Without the token the answer must be 403; with the token (`CF-Access-Client-Id` and `CF-Access-Client-Secret` headers) it is Ollama's JSON:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing https://ollama.example.com/api/version
 ```
 
 Hosted fallback (Claude Haiku) needs `allow_hosted = true`, `"anthropic-api-key"` in `optional_secrets` and `Add-Secret anthropic-api-key ...`. Turn it off again after the check. The global daily limit (`$1.00`) and each key's limit still apply.

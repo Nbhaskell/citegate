@@ -10,11 +10,59 @@ CiteGate is an LLM gateway: one OpenAI-compatible endpoint between applications 
 
 ## Status
 
-Phase 0 (repository and tooling) is in progress. The API answers `GET /api/status` only; the gateway routes, keys, limits, cache, tracing, dashboard and cloud deployment are built in Phases 1 to 9. See `docs/IMPLEMENTATION_PLAN.md`.
+Phase 0 (repository and tooling) is done. The API answers `GET /api/status` only, and the web page shows that status; the gateway routes, keys, limits, cache, tracing, dashboard and cloud deployment are built in Phases 1 to 9. See `docs/IMPLEMENTATION_PLAN.md`.
 
 ## Run it (Windows, PowerShell)
 
-Needs Python 3.13 and Node.js 20.19 or newer.
+Needs Python 3.13 and Node.js 20.19 or newer. Later phases also need Docker (Postgres) and Ollama with the CiteTune model; the environment check reports what is missing.
+
+Set up once, from the repository root:
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+npm --prefix web ci
+Copy-Item .env.example .env
+git config core.hooksPath .githooks
+.venv\Scripts\python.exe tools\secret_scan.py --fetch
+```
+
+Start the API (http://127.0.0.1:8500/api/status):
+
+```powershell
+.venv\Scripts\python.exe -m citegate
+```
+
+Start the web app in a second terminal (http://127.0.0.1:5178):
+
+```powershell
+npm --prefix web run dev
+```
+
+Check the machine:
+
+```powershell
+.venv\Scripts\python.exe tools\check_env.py
+```
+
+Run the checks:
+
+```powershell
+.venv\Scripts\pytest
+.venv\Scripts\ruff check .
+.venv\Scripts\ruff format --check .
+.venv\Scripts\mypy
+npm --prefix web run lint
+npm --prefix web run typecheck
+npm --prefix web test
+```
+
+After an API change, regenerate the web types:
+
+```powershell
+.venv\Scripts\python.exe -m tools.export_openapi
+npm --prefix web run gen:api
+```
 
 ## Documentation
 

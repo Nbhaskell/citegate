@@ -249,3 +249,11 @@ def test_rejected_body_does_not_use_the_rate_limit(make: Factory) -> None:
     c = make(rate=1)
     error(chat(c, stream=True), 400, "stream_not_supported")
     assert chat(c).status_code == 200
+
+
+def test_unreachable_database_is_503_and_status_says_error() -> None:
+    url = "postgresql://citegate:x@127.0.0.1:1/citegate"
+    settings = Settings(_env_file=None, CITEGATE_DATABASE_URL=url)
+    with TestClient(create_app(settings, {"fake": FakeProvider()})) as c:
+        assert c.get("/api/status").json()["database"] == "error"
+        error(chat(c), 503, "database_unavailable")

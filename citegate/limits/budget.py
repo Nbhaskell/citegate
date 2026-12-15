@@ -2,7 +2,11 @@
 
 Before a hosted call its maximum cost is reserved against both budgets in one transaction, with
 the rows locked, so parallel requests cannot spend past a limit. After the call the reservation
-is settled: it is released and the real cost is added to the spend.
+is settled: it is released and the real cost is added to the spend. The reservation is the
+control: a real cost above it (an estimate that was too low) is recorded as it is.
+
+shortcut: a reservation whose process stops before settle stays held until the UTC day ends (less
+spend allowed, never more); release stale reservations when the ledger lands in Phase 4.
 """
 
 from dataclasses import dataclass

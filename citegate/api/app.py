@@ -1,5 +1,6 @@
 """HTTP API (docs/TRD.md section 8): /api/status and the OpenAI-compatible /v1 routes."""
 
+import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -20,7 +21,7 @@ from citegate.api.errors import Attempt, ErrorBody, GatewayError
 from citegate.api.schemas import ChatRequest, ChatResponse, Choice, ModelCard, ModelList, Usage
 from citegate.auth.keys import ApiKey, find_key
 from citegate.config import MICRO, Settings
-from citegate.db import create_pool
+from citegate.db import DB_ERRORS, create_pool
 from citegate.limits import budget, rate
 from citegate.providers.anthropic import AnthropicProvider
 from citegate.providers.base import Provider, ProviderError, RequestRefused
@@ -35,6 +36,7 @@ MODEL_HEADER = "X-CiteGate-Model"
 COST_HEADER = "X-CiteGate-Cost-Microusd"
 LOCAL_MODEL = "citetune-q4-half-flag4:4b"
 HOSTED_MODEL = "claude-haiku-5-5"
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -109,24 +111,33 @@ def create_app(settings: Settings, providers: dict[str, Provider] | None = None)
             raise GatewayError(503, "database_not_configured", "Set CITEGATE_DATABASE_URL.")
         return pool
 
+    def unavailable() -> GatewayError:
+        return GatewayError(503, "database_unavailable", "The database cannot be reached.")
+
     async def authenticate(request: Request) -> ApiKey:
         """Key check (401), before the body is checked."""
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-        async with db().acquire() as conn:
-            key = await find_key(conn, token.strip()) if scheme.lower() == "bearer" else None
-            if key is None:
-                raise GatewayError(
-                    401,
-                    "invalid_api_key",
-                    "Missing, unknown or revoked API key.",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
+        try:
+            async with db().acquire() as conn:
+                key = await find_key(conn, token.strip()) if scheme.lower() == "bearer" else None
+        except DB_ERRORS:
+            raise unavailable() from None
+        if key is None:
+            raise GatewayError(
+                401,
+                "invalid_api_key",
+                "Missing, unknown or revoked API key.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         return key
 
     async def limit_rate(key: ApiKey) -> None:
         """Rate limit (429), after the body is checked (docs/TRD.md section 4)."""
-        async with db().acquire() as conn:
-            wait = await rate.hit(conn, key.id, key.rate_per_minute, utc_now())
+        try:
+            async with db().acquire() as conn:
+                wait = await rate.hit(conn, key.id, key.rate_per_minute, utc_now())
+        except DB_ERRORS:
+            raise unavailable() from None
         if wait is not None:
             raise GatewayError(
                 429, "rate_limited", "Too many requests.", headers={"Retry-After": str(wait)}
@@ -142,7 +153,7 @@ def create_app(settings: Settings, providers: dict[str, Provider] | None = None)
                 async with pool.acquire() as conn:
                     micro = await budget.spent_today(conn, utc_now().date())
                 database, spend = "ok", str(Decimal(micro) / MICRO)
-            except (OSError, asyncpg.PostgresError):
+            except DB_ERRORS:
                 database = "error"
         return Status(
             service="citegate",
@@ -184,15 +195,18 @@ def create_app(settings: Settings, providers: dict[str, Provider] | None = None)
         try:
             if step.hosted:
                 amount = provider.max_cost_microusd(body, step.model)
-                async with db().acquire() as conn:
-                    reservation = await budget.reserve(
-                        conn,
-                        key.id,
-                        key.daily_limit_microusd,
-                        settings.global_daily_limit_microusd,
-                        amount,
-                        utc_now().date(),
-                    )
+                try:
+                    async with db().acquire() as conn:
+                        reservation = await budget.reserve(
+                            conn,
+                            key.id,
+                            key.daily_limit_microusd,
+                            settings.global_daily_limit_microusd,
+                            amount,
+                            utc_now().date(),
+                        )
+                except DB_ERRORS:
+                    raise unavailable() from None
                 spent = reservation.amount_microusd  # counted in full unless the call says less
             done = await provider.complete(body, step.model, step.timeout_s)
             spent = done.cost_microusd
@@ -211,8 +225,12 @@ def create_app(settings: Settings, providers: dict[str, Provider] | None = None)
             ) from None
         finally:
             if reservation is not None:
-                async with db().acquire() as conn:
-                    await budget.settle(conn, reservation, spent)
+                try:
+                    async with db().acquire() as conn:
+                        await budget.settle(conn, reservation, spent)
+                except DB_ERRORS as failure:
+                    # The reservation stays held: a safe overestimate. The answer still goes out.
+                    log.error("budget settle failed: %s", type(failure).__name__)
         response.headers[MODEL_HEADER] = step.model
         response.headers[COST_HEADER] = str(done.cost_microusd)
         return ChatResponse(

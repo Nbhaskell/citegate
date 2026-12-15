@@ -20,3 +20,9 @@ The sibling projects use 8000 to 8400 for their APIs and 5173 to 5177 for their 
 
 ### D-005. Assistant-instruction files untracked
 `CLAUDE.md`, `CLAUDE.local.md` and `.claude/` are git-ignored, as in the sibling projects.
+
+### D-006. Pinned dependencies in two files; ruff and strict mypy
+Python 3.13 in `.venv`. Runtime packages are pinned from `pip freeze` in `requirements.txt`; development tools (pytest, ruff, mypy, httpx2 for FastAPI's test client) in `requirements-dev.txt`, which includes `requirements.txt`. Same file names, versions and lint rules as CiteFlow: ruff line length 100 with `E, F, I, B, UP, SIM, RUF`, `web` and `docs` excluded; mypy strict with the pydantic plugin. Phase 0 installs only FastAPI, uvicorn and pydantic-settings; httpx2 moves to the runtime file in Phase 1, when the providers use it. Other packages (Anthropic SDK, psycopg, OpenTelemetry) are added in the phase that uses them, each after a license check.
+
+### D-007. License check of the Python environment
+All 32 installed packages were checked on 2026-12-15 with the project-prep license report: MIT, BSD, Apache-2.0 and PSF licenses, and one weak-copyleft package, `pathspec` 1.1.1 (MPL-2.0), a dependency of mypy. It is a development tool that is not shipped or changed, so it is accepted on the same terms as the development-only MPL-2.0 packages in CiteFlow.

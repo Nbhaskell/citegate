@@ -39,3 +39,11 @@ Thumbs.db
 
 # Local tool downloads (the pinned gitleaks binary)
 .tools/
+
+# Terraform (state lives in the GCS bucket; never commit state or variable values)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log

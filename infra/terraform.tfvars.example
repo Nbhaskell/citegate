@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project_id      = "citegate-demo-123456"
+billing_account = "000000-000000-000000"
+github_repo     = "Nbhaskell/citegate"
+# ollama_url       = "https://ollama.example.com"
+# allow_hosted     = true
+# optional_secrets = ["ollama-access-id", "ollama-access-secret", "anthropic-api-key"]

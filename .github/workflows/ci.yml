@@ -61,3 +61,20 @@ jobs:
       # The generated API types must match web/openapi.json.
       - run: npm run gen:api
       - run: git diff --exit-code -- src/api/schema.d.ts
+
+  infra:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3"
+      - run: terraform fmt -check -recursive
+      # No cloud access in CI: init without the state bucket.
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      # The image must still build.
+      - run: docker build -q -t citegate:ci ..

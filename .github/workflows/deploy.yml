@@ -1,0 +1,41 @@
+name: deploy
+
+# Started by hand: the cloud stack exists only during a cloud period (docs/DEPLOY.md).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # the OIDC token that Workload Identity Federation exchanges
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT }}/citegate/citegate:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+      - name: Deploy a new revision
+        run: |
+          gcloud run deploy citegate --image "$IMAGE" \
+            --region "${{ vars.GCP_REGION }}" --project "${{ vars.GCP_PROJECT }}" --quiet
+      - name: Check the new revision
+        run: |
+          URL=$(gcloud run services describe citegate --region "${{ vars.GCP_REGION }}" \
+            --project "${{ vars.GCP_PROJECT }}" --format 'value(status.url)')
+          curl -fsS "$URL/api/status"

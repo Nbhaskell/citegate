@@ -132,11 +132,11 @@ Money is stored as integer micro-dollars, as in CiteFlow. Prompt and response te
 | `POST /v1/chat/completions` | API key | Chat with tools, non-streaming |
 | `GET /v1/models` | API key | Models the key's rules can reach |
 | `GET /api/status` | none | Service state; null for parts not checked |
-| `POST /api/admin/login`, `POST /api/admin/logout` | none / session | Dashboard login (argon2, signed cookie, rate-limited) |
+| `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/session` | none / session | Dashboard login (argon2, signed cookie, rate-limited) and the session check |
 | `GET /api/admin/overview` | session | Totals for a time range |
 | `GET /api/admin/requests`, `GET /api/admin/requests/{id}` | session | Ledger rows and one request with its attempts |
 | `GET/POST/DELETE /api/admin/keys` | session | List, create (key shown once), revoke |
-| `GET/PUT /api/admin/routes` | session | Routing rules |
+| `GET /api/admin/routes`, `PUT /api/admin/routes/{name}` | session | Routing rules: list, create or replace one |
 | `GET /api/admin/loadtests` | session | Stored load-test summaries |
 
 ## 9. Configuration
@@ -150,7 +150,8 @@ Money is stored as integer micro-dollars, as in CiteFlow. Prompt and response te
 | `ANTHROPIC_API_KEY` | empty | Never logged |
 | `CITEGATE_GLOBAL_DAILY_LIMIT_USD` | `1.00` | On top of each key's limit |
 | `CITEGATE_OTLP_ENDPOINT`, `CITEGATE_OTLP_HEADERS` | empty | Empty: tracing off |
-| `CITEGATE_SESSION_SECRET` | empty | At least 32 characters when deployed |
+| `CITEGATE_ADMIN_PASSWORD_HASH` | empty | Argon2 hash of the one dashboard password; empty: no login |
+| `CITEGATE_SESSION_SECRET` | empty | At least 32 characters; required when deployed |
 | `CITEGATE_DEPLOYED` | `false` | True: secure cookies, required secrets, listen on `0.0.0.0` inside the container only |
 
 ## 10. Deployment (Phase 6)

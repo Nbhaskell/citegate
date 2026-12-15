@@ -35,3 +35,6 @@ The web app is written by hand from CiteFlow's Phase 0 skeleton (no `npm create`
 
 ### D-010. License check of the web packages
 All 236 installed npm packages were checked on 2026-12-15. Three need a note, the same three as in CiteFlow: `caniuse-lite` (CC-BY-4.0, browser support data) and `lightningcss` with its Windows binary (MPL-2.0), all pulled in by Vite as development tools and not shipped in the built app's code. Accepted on the same terms as in CiteFlow.
+
+### D-011. Environment check
+`tools/check_env.py` is CiteFlow's check, cut to what CiteGate needs: Python 3.13, Node.js, Docker with a running engine (Postgres runs in Docker from Phase 2), Ollama, and the CiteTune model `citetune-q4-half-flag4:4b`. That model is not on the Ollama registry, so the hint points to CiteTune's reproduction steps instead of an `ollama pull` command. Standard library only, so it runs before the virtual environment exists; all machine access goes through an injected `Probes` object, so its tests need no network or binaries. It never installs anything and exits 0 unless `--strict`. Terraform and k6 are not checked here: they are fetched into `.tools/` with pinned checksums in the phases that use them.

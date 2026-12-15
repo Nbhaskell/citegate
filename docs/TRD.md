@@ -145,7 +145,8 @@ Money is stored as integer micro-dollars, as in CiteFlow. Prompt and response te
 |---|---|---|
 | `CITEGATE_DATABASE_URL` | none | Postgres URL; required to serve `/v1` |
 | `CITEGATE_OLLAMA_URL` | `http://127.0.0.1:11434` | http or https only |
-| `CITEGATE_OLLAMA_ACCESS_ID`, `CITEGATE_OLLAMA_ACCESS_SECRET` | empty | Cloudflare Access service token for the tunnel |
+| `CITEGATE_OLLAMA_ACCESS_ID`, `CITEGATE_OLLAMA_ACCESS_SECRET` | empty | Cloudflare Access service token for the tunnel; both or neither |
+| `CITEGATE_WEB_DIR` | empty | Built dashboard to serve at `/`; set in the container image |
 | `CITEGATE_ALLOW_HOSTED` | `false` | Must be true before any Anthropic call |
 | `ANTHROPIC_API_KEY` | empty | Never logged |
 | `CITEGATE_GLOBAL_DAILY_LIMIT_USD` | `1.00` | On top of each key's limit |
@@ -158,7 +159,7 @@ Money is stored as integer micro-dollars, as in CiteFlow. Prompt and response te
 
 - Terraform state in a Cloud Storage bucket created by a one-time bootstrap step (documented); everything else in `infra/`.
 - Resources: Artifact Registry repository, Cloud Run service (min instances 0, max instances small, concurrency set), service account with least privilege, Secret Manager secrets, Workload Identity pool and provider for GitHub, budget with an alert.
-- Serverless Postgres is created by hand or by its own Terraform provider (checked in Phase 6); its URL goes to Secret Manager.
+- Serverless Postgres (Neon, free plan) is created by hand (D-031); its direct URL goes to Secret Manager.
 - `docs/DEPLOY.md`: bootstrap, apply, deploy, check, destroy, and how to confirm in the billing report that nothing is left.
 
 ## 11. Evaluation (Phases 7 and 8)

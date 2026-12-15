@@ -25,6 +25,7 @@ plugins = ["pydantic.mypy"]
 explicit_package_bases = true
 
 # CiteFlow runs in its own virtual environment (.tools/citeflow), so its modules are not here.
+# asyncpg has no type hints (D-021).
 [[tool.mypy.overrides]]
-module = ["citeflow.*", "universe.*", "evaluation.run", "evaluation.score"]
+module = ["asyncpg", "asyncpg.*", "citeflow.*", "universe.*", "evaluation.run", "evaluation.score"]
 ignore_missing_imports = true

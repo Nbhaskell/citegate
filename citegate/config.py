@@ -3,8 +3,12 @@
 Only the settings that exist so far are here; each phase adds the ones it uses.
 """
 
-from pydantic import Field, field_validator
+from decimal import Decimal
+
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MICRO = 1_000_000
 
 
 class Settings(BaseSettings):
@@ -20,6 +24,12 @@ class Settings(BaseSettings):
     )
     # Hosted calls send prompt text to a third party and cost money, so they are opt-in.
     allow_hosted: bool = Field(default=False, validation_alias="CITEGATE_ALLOW_HOSTED")
+    # Without a database the /v1 routes answer 503: keys and limits live there.
+    database_url: SecretStr | None = Field(default=None, validation_alias="CITEGATE_DATABASE_URL")
+    global_daily_limit_usd: Decimal = Field(
+        default=Decimal("1.00"), ge=0, validation_alias="CITEGATE_GLOBAL_DAILY_LIMIT_USD"
+    )
+    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
 
     @field_validator("ollama_url")
     @classmethod
@@ -27,3 +37,7 @@ class Settings(BaseSettings):
         if not value.startswith(("http://", "https://")):
             raise ValueError("CITEGATE_OLLAMA_URL must start with http:// or https://")
         return value.rstrip("/")
+
+    @property
+    def global_daily_limit_microusd(self) -> int:
+        return int(self.global_daily_limit_usd * MICRO)  # Decimal, so no float rounding

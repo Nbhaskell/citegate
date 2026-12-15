@@ -12,6 +12,18 @@ permissions:
 jobs:
   python:
     runs-on: ubuntu-latest
+    # The database tests make their own database in this Postgres (tests/conftest.py).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: citegate
+          POSTGRES_PASSWORD: citegate-local
+          POSTGRES_DB: citegate
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U citegate" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
         with:

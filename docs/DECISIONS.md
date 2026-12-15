@@ -26,3 +26,6 @@ Python 3.13 in `.venv`. Runtime packages are pinned from `pip freeze` in `requir
 
 ### D-007. License check of the Python environment
 All 32 installed packages were checked on 2026-12-15 with the project-prep license report: MIT, BSD, Apache-2.0 and PSF licenses, and one weak-copyleft package, `pathspec` 1.1.1 (MPL-2.0), a dependency of mypy. It is a development tool that is not shipped or changed, so it is accepted on the same terms as the development-only MPL-2.0 packages in CiteFlow.
+
+### D-008. Settings and the status route before the gateway exists
+`config.py` has one `Settings` class; each field is bound to the variable name in `TRD.md` section 9, and empty values fall back to the defaults, so a blank line in `.env` never switches anything on. Phase 0 has only the two settings that exist: `CITEGATE_OLLAMA_URL` (http or https only) and `CITEGATE_ALLOW_HOSTED` (false by default). The app is built by `create_app(settings)`, so tests never read a developer's `.env`. The API binds to `127.0.0.1:8500` as a constant, because there are no keys or logins until Phases 2 and 5. `GET /api/status` reports the parts that exist and `null` for providers, database, tracing and spend, which are built later, so nothing is reported as working before it is checked.

@@ -214,10 +214,18 @@ def create_app(
         except RequestRefused as refused:
             spent = 0  # refused before any network call
             raise GatewayError(refused.status, refused.code, refused.message) from None
-        except (ProviderError, TimeoutError) as failure:
-            # A call that may have been billed counts its whole reservation as spent.
+        except GatewayError:
+            raise
+        except Exception as failure:
+            # A call that may have been billed counts its whole reservation as spent. An
+            # unexpected error is a provider failure too: logged by type only, never its text.
             circuit.failure(step.provider)
-            return str(failure) if isinstance(failure, ProviderError) else "timeout"
+            if isinstance(failure, ProviderError):
+                return str(failure)
+            if isinstance(failure, TimeoutError):
+                return "timeout"
+            log.error("provider %s raised %s", step.provider, type(failure).__name__)
+            return type(failure).__name__
         finally:
             entry.cost_microusd += spent
             if reservation is not None:
@@ -249,7 +257,7 @@ def create_app(
     async def run_rule(
         rule: Rule, body: ChatRequest, key: ApiKey, entry: ledger.Entry
     ) -> ChatResponse:
-        hash_ = cache.key(rule.name, body) if cache.cacheable(body, rule.cache_ttl_s) else None
+        hash_ = cache.key(rule, body) if cache.cacheable(body, rule.cache_ttl_s) else None
         if hash_:
             try:
                 async with db().acquire() as conn:
@@ -269,11 +277,18 @@ def create_app(
             elif not circuit.allow(step.provider):
                 outcome = "circuit_open"
             else:
+                trial = step.provider in circuit.trial  # this request holds the half-open trial
                 try:
                     result = await attempt(step, body, key, entry)
-                except GatewayError:
+                except GatewayError as stop:
+                    attempts.append(
+                        Attempt(provider=step.provider, model=step.model, outcome=stop.code)
+                    )
                     entry.attempts = [a.model_dump() for a in attempts]
                     raise
+                finally:
+                    if trial:
+                        circuit.release(step.provider)
                 if isinstance(result, ChatResponse):
                     attempts.append(Attempt(provider=step.provider, model=step.model, outcome="ok"))
                     entry.attempts = [a.model_dump() for a in attempts]

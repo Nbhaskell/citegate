@@ -49,6 +49,10 @@ class CircuitBreaker:
             self.open_until[provider] = now + COOL_DOWN_S
             self.failures[provider] = []
 
+    def release(self, provider: str) -> None:
+        """End a trial that gave no verdict (refused, cancelled), so a later call can try."""
+        self.trial.discard(provider)
+
     def state(self, provider: str) -> str:
         until = self.open_until.get(provider)
         if until is None:

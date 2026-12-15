@@ -20,6 +20,7 @@ from citegate.auth.keys import create_key, revoke_key
 from citegate.config import Settings
 from citegate.providers.base import Completion, Provider, ProviderError, RequestRefused
 from citegate.providers.fake import FakeProvider
+from citegate.routing import rules
 from citegate.routing.circuit import COOL_DOWN_S, CircuitBreaker
 from tests.conftest import run
 
@@ -198,9 +199,14 @@ def test_refused_request_keeps_its_status_and_code(make: Factory) -> None:
     error(chat(make(local), model=LOCAL_MODEL), 400, "context_length_exceeded")
 
 
-def test_unhandled_error_gets_the_one_shape(make: Factory) -> None:
-    c = make(ScriptedLocal(RuntimeError(CANARY)), raise_errors=False)
-    error(chat(c, model=LOCAL_MODEL), 500, "internal_error")
+def test_unhandled_error_gets_the_one_shape(make: Factory, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = make(raise_errors=False)
+
+    async def broken(*args: Any) -> None:
+        raise RuntimeError(CANARY)
+
+    monkeypatch.setattr(rules, "choose", broken)
+    error(chat(c), 500, "internal_error")
 
 
 def test_unknown_path_uses_the_error_shape(make: Factory) -> None:
@@ -389,3 +395,31 @@ def test_no_prompt_text_in_ledger_or_cache(make: Factory) -> None:
         )
     )
     assert "CANARY" not in tables and "Fake provider reply" in tables
+
+
+def test_unexpected_provider_error_falls_back_with_its_type_only(make: Factory) -> None:
+    r = chat(make(ScriptedLocal(RuntimeError(CANARY))), model=LOCAL_MODEL)
+    assert r.headers[MODEL_HEADER] == "fake"
+    assert ledger_rows()[0]["attempts"][0]["outcome"] == "RuntimeError"
+
+
+def test_refusal_lists_the_refused_step_in_the_ledger(make: Factory) -> None:
+    local = ScriptedLocal(RequestRefused("context_length_exceeded", "Too long."))
+    chat(make(local), model=LOCAL_MODEL)
+    [row] = ledger_rows()
+    assert row["status"] == 400
+    assert row["attempts"] == [
+        {"provider": "ollama", "model": LOCAL_MODEL, "outcome": "context_length_exceeded"}
+    ]
+
+
+def test_a_trial_without_a_verdict_is_released(make: Factory) -> None:
+    now = [0.0]
+    breaker = CircuitBreaker(clock=lambda: now[0])
+    for _ in range(3):
+        breaker.failure("ollama")
+    now[0] += COOL_DOWN_S
+    refused = ScriptedLocal(RequestRefused("context_length_exceeded", "Too long."))
+    c = make(refused, breaker=breaker)
+    error(chat(c, model=LOCAL_MODEL), 400, "context_length_exceeded")
+    assert breaker.allow("ollama")  # the next request may try again

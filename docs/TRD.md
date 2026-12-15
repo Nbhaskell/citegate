@@ -35,7 +35,7 @@ Local development runs the same container next to Postgres and an OpenTelemetry 
 | Language and API | Python 3.13, FastAPI, uvicorn, pydantic, pydantic-settings | Same as the sibling projects |
 | HTTP client | httpx2 (as in CiteFlow) | Timeouts and a fake transport for tests |
 | Hosted provider | `anthropic` SDK | Same as CiteFlow; prices from a table in code |
-| Database | Postgres 17 (Docker locally; serverless Postgres in the cloud); psycopg 3; SQL migrations | One shared store for limits, cache and ledger across instances |
+| Database | Postgres 17 (Docker locally; serverless Postgres in the cloud); asyncpg (D-021); SQL migrations | One shared store for limits, cache and ledger across instances |
 | Tracing | OpenTelemetry SDK and OTLP exporter | Vendor-neutral; Grafana Cloud or Langfuse can receive it |
 | Web | React 19, TypeScript, Vite, Vitest, ESLint; Cite design system | Same as CiteFlow |
 | Container | One Docker image, non-root, health check | Same pattern as CiteFlow D-060 |

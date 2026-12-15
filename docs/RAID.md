@@ -50,4 +50,4 @@ Something outside the project that the work needs.
 | D-05 | Cloudflare account (tunnel and Access) | Phase 6 | Not set up |
 | D-06 | Grafana Cloud account (or the chosen trace receiver) | Phase 4 | Not set up |
 | D-07 | Serverless Postgres account | Phase 6 | Not set up |
-| D-08 | Jira space for CiteGate | Phase 0 | Not created (to be made in Jira; the connector cannot create spaces) |
+| D-08 | Jira space for CiteGate | Phase 0 | Available (space GATE, created 2026-12-15; one epic per phase, GATE-1 to GATE-10) |

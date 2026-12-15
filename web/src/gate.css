@@ -1,0 +1,116 @@
+/* CiteGate screens, on the Cite tokens. Only parts the shared styles do not have. */
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--cite-space-3);
+  margin-bottom: var(--cite-space-4);
+}
+
+.page-head h1 {
+  margin: 0;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--cite-space-3);
+  margin: 0 0 var(--cite-space-4);
+}
+
+.tile {
+  padding: var(--cite-tile-padding);
+  background: var(--cite-surface);
+  border: 1px solid var(--cite-border);
+  border-radius: var(--cite-radius-md);
+}
+
+.tile dt {
+  color: var(--cite-muted);
+  font-size: var(--cite-text-small);
+}
+
+.tile dd {
+  margin: var(--cite-space-1) 0 0;
+  font-size: var(--cite-text-title);
+  font-variant-numeric: tabular-nums;
+}
+
+.card + .metric-grid,
+.metric-grid + .card {
+  margin-top: var(--cite-space-4);
+}
+
+.chart {
+  margin: 0;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: 10rem;
+}
+
+.chart-bar {
+  fill: var(--cite-primary);
+}
+
+.chart-bar:hover {
+  fill: var(--cite-primary-hover);
+}
+
+.chart-axis {
+  stroke: var(--cite-rule);
+}
+
+.chart-axis-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--cite-space-1);
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.secret {
+  display: block;
+  padding: var(--cite-space-2);
+  overflow-wrap: anywhere;
+  background: var(--cite-neutral-bg);
+  border-radius: var(--cite-radius-sm);
+}
+
+.steps-edit {
+  display: grid;
+  gap: var(--cite-space-3);
+  border: 1px solid var(--cite-border);
+  border-radius: var(--cite-radius-md);
+  padding: var(--cite-space-3);
+}
+
+.step-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--cite-space-2);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--cite-space-2);
+}
+
+.inline-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.wide-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr));
+}

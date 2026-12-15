@@ -1,72 +1,86 @@
 import { useEffect, useState } from "react";
-import type { components } from "./api/schema";
 
-type Status = components["schemas"]["Status"];
-type State = { kind: "loading" } | { kind: "ok"; status: Status } | { kind: "error"; message: string };
+import { api, SESSION_ENDED } from "./api/client";
+import { useRoute } from "./lib/router";
+import Keys from "./pages/Keys";
+import LoadTests from "./pages/LoadTests";
+import Login from "./pages/Login";
+import Overview from "./pages/Overview";
+import RequestDetail from "./pages/RequestDetail";
+import Requests from "./pages/Requests";
+import Routes from "./pages/Routes";
+import Shell from "./shell/Shell";
+import EmptyState from "./ui/EmptyState";
+import Skeleton from "./ui/Skeleton";
+import { ToastProvider } from "./ui/Toast";
 
-const NOT_REPORTED = "not reported yet";
-
-function shown(value: string | string[] | null): string {
-  if (value === null) return NOT_REPORTED;
-  return Array.isArray(value) ? value.join(", ") : value;
-}
-
+/** Login first; then the shell and one screen per route. */
 export default function App() {
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const [admin, setAdmin] = useState<boolean | undefined>(undefined); // undefined: checking
+  const [ended, setEnded] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/status")
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`The API answered with an error (${response.status}).`);
-        return (await response.json()) as Status;
-      })
-      .then((status) => active && setState({ kind: "ok", status }))
-      .catch((error: unknown) => {
-        const message =
-          error instanceof TypeError
-            ? "The API is not reachable. Start it with python -m citegate."
-            : error instanceof Error
-              ? error.message
-              : "Unknown error.";
-        if (active) setState({ kind: "error", message });
+    const controller = new AbortController();
+    api.session(controller.signal).then(
+      () => setAdmin(true),
+      () => {
+        if (!controller.signal.aborted) setAdmin(false);
+      },
+    );
+    const onEnded = () => {
+      setAdmin((before) => {
+        if (before) setEnded(true);
+        return false;
       });
+    };
+    window.addEventListener(SESSION_ENDED, onEnded);
     return () => {
-      active = false;
+      controller.abort();
+      window.removeEventListener(SESSION_ENDED, onEnded);
     };
   }, []);
 
+  if (admin === undefined) return <Skeleton rows={2} label="Starting" />;
+  if (!admin) {
+    return (
+      <Login
+        ended={ended}
+        onLogin={() => {
+          setEnded(false);
+          setAdmin(true);
+        }}
+      />
+    );
+  }
   return (
-    <main>
-      <h1>CiteGate</h1>
-      <p>
-        <strong>Demo data. Every prompt, key and request here is synthetic.</strong>
-      </p>
-      {state.kind === "loading" && <p>Checking the API…</p>}
-      {state.kind === "error" && <p role="alert">{state.message}</p>}
-      {state.kind === "ok" && (
-        <>
-          {state.status.allow_hosted && (
-            <p>
-              <strong>Hosted models on.</strong> Prompt text can be sent to a third-party model
-              provider, within the spending limits.
-            </p>
-          )}
-          <h2>API status</h2>
-          <dl>
-            <dt>Version</dt>
-            <dd>{state.status.version}</dd>
-            <dt>Providers</dt>
-            <dd>{shown(state.status.providers)}</dd>
-            <dt>Database</dt>
-            <dd>{shown(state.status.database)}</dd>
-            <dt>Tracing</dt>
-            <dd>{shown(state.status.tracing)}</dd>
-            <dt>Hosted spend today (USD)</dt>
-            <dd>{shown(state.status.spend_usd_today)}</dd>
-          </dl>
-        </>
-      )}
-    </main>
+    <ToastProvider>
+      <Shell onLogout={() => setAdmin(false)}>
+        <Screen />
+      </Shell>
+    </ToastProvider>
   );
+}
+
+function Screen() {
+  const route = useRoute();
+  switch (route.name) {
+    case "overview":
+      return <Overview />;
+    case "requests":
+      return <Requests />;
+    case "request":
+      return <RequestDetail id={route.id} />;
+    case "keys":
+      return <Keys />;
+    case "routes":
+      return <Routes />;
+    case "loadtests":
+      return <LoadTests />;
+    default:
+      return (
+        <EmptyState title="Page not found">
+          That address does not exist. <a href="#/">Go to the overview</a>.
+        </EmptyState>
+      );
+  }
 }

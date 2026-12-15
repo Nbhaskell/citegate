@@ -62,14 +62,17 @@ def to_anthropic(request: ChatRequest, model: str) -> dict[str, Any]:
                 blocks.append(
                     {"type": "tool_use", "id": c.id, "name": c.function.name, "input": arguments}
                 )
-            add("assistant", blocks)
+            if blocks:  # the Messages API refuses an empty turn
+                add("assistant", blocks)
         elif isinstance(m, ToolMessage):
             add(
                 "user",
                 [{"type": "tool_result", "tool_use_id": m.tool_call_id, "content": m.content}],
             )
-        else:
+        elif m.content:  # the Messages API refuses an empty text block
             add("user", [{"type": "text", "text": m.content}])
+    if not turns or turns[0]["role"] != "user":
+        raise RequestRefused("invalid_messages", "The conversation must start with a user message.")
     # Sampling options are not sent: current Claude models refuse values other than the default.
     params: dict[str, Any] = {
         "model": model,
@@ -140,7 +143,9 @@ class AnthropicProvider:
         price = self._price(model)  # refused before any network call
         params = to_anthropic(request, model)
         try:
-            message = await self.client.with_options(timeout=timeout_s).messages.create(**params)
+            message = await self.client.with_options(
+                timeout=timeout_s, max_retries=0
+            ).messages.create(**params)
         except anthropic.APITimeoutError:
             raise ProviderError("timeout") from None
         except anthropic.APIStatusError as error:

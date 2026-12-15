@@ -5,7 +5,7 @@ Error messages never repeat request text: a validation error names the field, no
 
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -52,7 +52,12 @@ def _type(status: int) -> str:
 
 
 def error_response(
-    request: Request, status: int, code: str, message: str, attempts: list[Attempt] | None = None
+    request: Request,
+    status: int,
+    code: str,
+    message: str,
+    attempts: list[Attempt] | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     detail = ErrorDetail(
         message=message,
@@ -61,7 +66,8 @@ def error_response(
         request_id=request.state.request_id,
         attempts=attempts,
     )
-    return JSONResponse(ErrorBody(error=detail).model_dump(exclude_none=True), status_code=status)
+    body = ErrorBody(error=detail).model_dump(exclude_none=True)
+    return JSONResponse(body, status_code=status, headers=headers)
 
 
 def install(app: FastAPI) -> None:
@@ -85,7 +91,7 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
         code = "not_found" if exc.status_code == 404 else f"http_{exc.status_code}"
-        return error_response(request, exc.status_code, code, str(exc.detail))
+        return error_response(request, exc.status_code, code, str(exc.detail), headers=exc.headers)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:

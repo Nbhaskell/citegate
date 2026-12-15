@@ -22,7 +22,8 @@ import httpx2
 
 GATEWAY = "http://127.0.0.1:8500"
 COST_HEADER = "X-CiteGate-Cost-Microusd"
-TIMEOUT_S = 660.0  # longer than the gateway's own 600 s limit for the local model
+# Longer than the gateway's worst case for the local model: /api/show and /api/chat, 600 s each.
+TIMEOUT_S = 1_260.0
 RUNS = Path(__file__).resolve().parents[1] / "data" / "runs"
 # CiteFlow's `Provider` enum has only ollama, anthropic and fake, and its database checks the
 # value, so the run file names the provider behind the gateway and the model names the gateway.
@@ -119,10 +120,14 @@ class GatewayProvider:
             )
         except httpx2.HTTPError as error:
             raise ProviderError(f"Gateway call failed: {type(error).__name__}.") from None
-        if r.status_code != 200:
-            code = (r.json().get("error") or {}).get("code", "unknown")
-            raise ProviderError(f"Gateway answered HTTP {r.status_code} ({code}).")
-        reply = from_openai(r.json(), int(r.headers[COST_HEADER]))
+        try:
+            body = r.json()
+            if r.status_code != 200:
+                code = (body.get("error") or {}).get("code", "unknown")
+                raise ProviderError(f"Gateway answered HTTP {r.status_code} ({code}).")
+            reply = from_openai(body, int(r.headers[COST_HEADER]))
+        except (ValueError, KeyError, AttributeError):
+            raise ProviderError(f"Gateway answer not readable (HTTP {r.status_code}).") from None
         reply["tool_calls"] = [
             ToolCall(id=i, name=n, arguments=a) for i, n, a in reply["tool_calls"]
         ]

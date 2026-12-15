@@ -123,3 +123,9 @@ def test_unhandled_error_gets_the_one_shape() -> None:
 
 def test_unknown_path_uses_the_error_shape() -> None:
     error(client().get("/v1/nothing"), 404, "not_found")
+
+
+def test_http_error_headers_are_kept() -> None:
+    r = client().get("/v1/chat/completions")
+    error(r, 405, "http_405")
+    assert r.headers["Allow"] == "POST"

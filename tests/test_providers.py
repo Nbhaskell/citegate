@@ -281,7 +281,8 @@ class FakeClient:
         self.reply, self.error = reply, error
         self.messages = self
 
-    def with_options(self, **_: Any) -> "FakeClient":
+    def with_options(self, **options: Any) -> "FakeClient":
+        self.options = options
         return self
 
     async def create(self, **params: Any) -> Any:
@@ -326,3 +327,27 @@ def test_anthropic_errors_name_the_kind_only() -> None:
     provider = AnthropicProvider(FakeClient(error=error), allow_hosted=True)  # type: ignore[arg-type]
     with pytest.raises(ProviderError, match=r"^connection$"):
         run(provider.complete(request(), "claude-haiku-5-5", 5.0))
+
+
+def test_anthropic_makes_one_call_with_no_sdk_retries() -> None:
+    client = FakeClient(claude_message())
+    provider = AnthropicProvider(client, allow_hosted=True)  # type: ignore[arg-type]
+    run(provider.complete(request(), "claude-haiku-5-5", 5.0))
+    assert client.options == {"timeout": 5.0, "max_retries": 0}
+
+
+def test_to_anthropic_drops_empty_turns_and_needs_a_user_message() -> None:
+    body = json.loads(json.dumps(CONVERSATION))
+    body["messages"].insert(2, {"role": "assistant", "content": ""})
+    body["messages"].insert(2, {"role": "user", "content": ""})
+    params = to_anthropic(ChatRequest.model_validate(body), "claude-haiku-5-5")
+    assert [m["role"] for m in params["messages"]] == ["user", "assistant", "user"]
+    only_system = request(messages=[{"role": "system", "content": "s"}])
+    with pytest.raises(RequestRefused):
+        to_anthropic(only_system, "claude-haiku-5-5")
+
+
+def test_from_ollama_keeps_a_malformed_call_as_sent() -> None:
+    done = from_ollama({"message": {"tool_calls": [{"function": {"arguments": ""}}]}})
+    call = (done.message.tool_calls or [])[0]
+    assert (call.function.name, call.function.arguments) == ("", "")

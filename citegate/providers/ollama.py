@@ -88,8 +88,9 @@ def from_ollama(body: dict[str, Any]) -> Completion:
         ToolCall(
             id=str(call.get("id") or f"call_{n}"),
             function=FunctionCall(
-                name=str((call.get("function") or {}).get("name")),
-                arguments=dump_arguments((call.get("function") or {}).get("arguments") or {}),
+                # Kept as sent, so the client's loop sees a malformed call and rejects it.
+                name=str((call.get("function") or {}).get("name") or ""),
+                arguments=dump_arguments((call.get("function") or {}).get("arguments", {})),
             ),
         )
         for n, call in enumerate(message.get("tool_calls") or [])

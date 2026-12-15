@@ -62,17 +62,19 @@ ERRORS: dict[int | str, dict[str, object]] = {
 
 
 def create_app(settings: Settings, providers: dict[str, Provider] | None = None) -> FastAPI:
-    client = httpx2.AsyncClient()
+    client = httpx2.AsyncClient() if providers is None else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
-        await client.aclose()
+        if client is not None:
+            await client.aclose()
 
     app = FastAPI(title="CiteGate API", version=__version__, lifespan=lifespan)
     errors.install(app)
-    if providers is None:
+    if client is not None:
         providers = {"ollama": OllamaProvider(settings.ollama_url, client), "fake": FakeProvider()}
+    assert providers is not None
 
     @app.get("/api/status")
     def status() -> Status:

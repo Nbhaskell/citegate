@@ -1,0 +1,24 @@
+# Local OpenTelemetry collector (docs/TRD.md section 7, D-027). It prints a short line per batch
+# to the console and writes every span and metric as JSON lines to data/otel/ (git-ignored).
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+exporters:
+  debug:
+    verbosity: basic
+  file/traces:
+    path: /data/traces.jsonl
+  file/metrics:
+    path: /data/metrics.jsonl
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [debug, file/traces]
+    metrics:
+      receivers: [otlp]
+      exporters: [debug, file/metrics]

@@ -20,7 +20,7 @@ def test_status_reports_settings_and_unbuilt_parts_as_null() -> None:
         "synthetic_data": True,
         "providers": None,
         "database": None,
-        "tracing": None,
+        "tracing": "off",
         "spend_usd_today": None,
     }
 

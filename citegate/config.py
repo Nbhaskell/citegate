@@ -30,6 +30,9 @@ class Settings(BaseSettings):
         default=Decimal("1.00"), ge=0, validation_alias="CITEGATE_GLOBAL_DAILY_LIMIT_USD"
     )
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+    # Empty: spans and metrics are not sent (tracing off). Local collector: http://127.0.0.1:4318
+    otlp_endpoint: str | None = Field(default=None, validation_alias="CITEGATE_OTLP_ENDPOINT")
+    otlp_headers: SecretStr | None = Field(default=None, validation_alias="CITEGATE_OTLP_HEADERS")
 
     @field_validator("ollama_url")
     @classmethod

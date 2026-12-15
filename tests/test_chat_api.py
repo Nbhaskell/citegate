@@ -22,6 +22,7 @@ from citegate.providers.base import Completion, Provider, ProviderError, Request
 from citegate.providers.fake import FakeProvider
 from citegate.routing import rules
 from citegate.routing.circuit import COOL_DOWN_S, CircuitBreaker
+from citegate.telemetry import Telemetry
 from tests.conftest import run
 
 CANARY = "CANARY-7f3a synthetic prompt text"
@@ -84,6 +85,7 @@ def make(db: str) -> Iterator[Factory]:
             rate: int = 60,
             raise_errors: bool = True,
             breaker: CircuitBreaker | None = None,
+            telemetry: Telemetry | None = None,
             **env: str,
         ) -> TestClient:
             key = run(lambda c: create_key(c, f"test-{next(names)}", rate, 1000))
@@ -95,7 +97,7 @@ def make(db: str) -> Iterator[Factory]:
             env = {"CITEGATE_DATABASE_URL": db} | env
             settings = Settings(_env_file=None, **env)  # type: ignore[arg-type]
             c = TestClient(
-                create_app(settings, providers, breaker),
+                create_app(settings, providers, breaker, telemetry),
                 headers={"Authorization": f"Bearer {key}"},
                 raise_server_exceptions=raise_errors,
             )

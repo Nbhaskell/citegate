@@ -11,7 +11,7 @@ import asyncpg
 class Entry:
     request_id: str
     key_id: int
-    route: str
+    route: str | None = None
     attempts: list[dict[str, Any]] = field(default_factory=list)
     status: int = 500
     model_answered: str | None = None

@@ -1,5 +1,6 @@
-# Local Postgres for CiteGate (D-022). It listens on this machine only, on port 5433, because
-# 5432 is often taken by another project. Start: docker compose up -d
+# Local Postgres for CiteGate (D-022) and a local OpenTelemetry collector (D-027). Both listen on
+# this machine only; Postgres on 5433, because 5432 is often taken by another project.
+# Start: docker compose up -d
 services:
   postgres:
     image: postgres:17
@@ -15,6 +16,15 @@ services:
       test: ["CMD-SHELL", "pg_isready -U citegate"]
       interval: 5s
       retries: 10
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    ports:
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./deploy/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+      - ./data/otel:/data
 
 volumes:
   citegate-pg:

@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -30,6 +30,7 @@ from citegate.providers.ollama import OllamaProvider
 from citegate.routing import rules, validate
 from citegate.routing.circuit import CircuitBreaker
 from citegate.routing.rules import Rule, Step
+from citegate.telemetry import Telemetry, parse_headers
 
 # No login exists until Phase 5, so the API listens on this machine only.
 HOST = "127.0.0.1"
@@ -71,8 +72,11 @@ def create_app(
     settings: Settings,
     providers: dict[str, Provider] | None = None,
     breaker: CircuitBreaker | None = None,
+    telemetry: Telemetry | None = None,
 ) -> FastAPI:
     circuit = breaker or CircuitBreaker()
+    headers = settings.otlp_headers.get_secret_value() if settings.otlp_headers else None
+    tel = telemetry or Telemetry(settings.otlp_endpoint, parse_headers(headers))
     client = httpx2.AsyncClient() if providers is None else None
     pool: asyncpg.Pool | None = None
 
@@ -88,6 +92,7 @@ def create_app(
                 await pool.close()
             if client is not None:
                 await client.aclose()
+            tel.shutdown()
 
     app = FastAPI(title="CiteGate API", version=__version__, lifespan=lifespan)
     errors.install(app)
@@ -107,12 +112,62 @@ def create_app(
     def unavailable() -> GatewayError:
         return GatewayError(503, "database_unavailable", "The database cannot be reached.")
 
+    @app.middleware("http")
+    async def observe(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """One trace per /v1 request, the ledger row and the metrics, all from one place."""
+        if not request.url.path.startswith("/v1/"):
+            return await call_next(request)
+        started = time.monotonic()
+        with tel.span("gateway.request", path=request.url.path) as span:
+            response = await call_next(request)
+            entry: ledger.Entry | None = getattr(request.state, "entry", None)
+            if entry is not None:
+                entry.status = response.status_code
+                entry.latency_ms = int((time.monotonic() - started) * 1000)
+                with tel.span("ledger"):
+                    try:
+                        async with db().acquire() as conn:
+                            await ledger.record(conn, entry)
+                    except (GatewayError, *DB_ERRORS) as failure:
+                        log.error("ledger write failed: %s", type(failure).__name__)
+            labels = {
+                "status": response.status_code,
+                "route": entry.route or "" if entry else "",
+                "model": entry.model_answered or "" if entry else "",
+                "key": getattr(request.state, "key_name", ""),
+            }
+            tel.requests.add(1, labels)
+            if response.status_code >= 400:
+                tel.errors.add(1, labels)
+            tel.latency.record((time.monotonic() - started) * 1000, labels)
+            if entry is not None:
+                tel.cost.add(entry.cost_microusd, labels)
+                if entry.cache_hit:
+                    tel.cache_hits.add(1, labels)
+                if entry.model_answered and len(entry.attempts) > 1:
+                    tel.fallbacks.add(1, labels)
+                span.set_attributes(
+                    {
+                        "cost_microusd": entry.cost_microusd,
+                        "cache_hit": entry.cache_hit,
+                        "attempts": len(entry.attempts),
+                        "input_tokens": entry.input_tokens,
+                        "output_tokens": entry.output_tokens,
+                    }
+                )
+            span.set_attributes(labels | {"request_id": response.headers.get("X-Request-ID", "")})
+        return response
+
     async def authenticate(request: Request) -> ApiKey:
         """Key check (401), before the body is checked."""
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
         try:
-            async with db().acquire() as conn:
-                key = await find_key(conn, token.strip()) if scheme.lower() == "bearer" else None
+            with tel.span("auth"):
+                async with db().acquire() as conn:
+                    bearer = scheme.lower() == "bearer"
+                    key = await find_key(conn, token.strip()) if bearer else None
         except DB_ERRORS:
             raise unavailable() from None
         if key is None:
@@ -122,13 +177,15 @@ def create_app(
                 "Missing, unknown or revoked API key.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        request.state.key_name = key.name
         return key
 
     async def limit_rate(key: ApiKey) -> None:
         """Rate limit (429), after the body is checked (docs/TRD.md section 4)."""
         try:
-            async with db().acquire() as conn:
-                wait = await rate.hit(conn, key.id, key.rate_per_minute, utc_now())
+            with tel.span("limits"):
+                async with db().acquire() as conn:
+                    wait = await rate.hit(conn, key.id, key.rate_per_minute, utc_now())
         except DB_ERRORS:
             raise unavailable() from None
         if wait is not None:
@@ -137,6 +194,13 @@ def create_app(
             )
 
     Key = Annotated[ApiKey, Depends(authenticate)]
+
+    async def ledgered(request: Request, key: Key) -> ApiKey:
+        """A chat request with a valid key gets a ledger row, whatever its answer (D-027)."""
+        request.state.entry = ledger.Entry(request.state.request_id, key.id)
+        return key
+
+    ChatKey = Annotated[ApiKey, Depends(ledgered)]
 
     @app.get("/api/status")
     async def status() -> Status:
@@ -155,7 +219,7 @@ def create_app(
             synthetic_data=True,
             providers=None,
             database=database,
-            tracing=None,
+            tracing="on" if tel.enabled else "off",
             spend_usd_today=spend,
         )
 
@@ -260,8 +324,10 @@ def create_app(
         hash_ = cache.key(rule, body) if cache.cacheable(body, rule.cache_ttl_s) else None
         if hash_:
             try:
-                async with db().acquire() as conn:
-                    hit = await cache.get(conn, hash_, utc_now())
+                with tel.span("cache") as span:
+                    async with db().acquire() as conn:
+                        hit = await cache.get(conn, hash_, utc_now())
+                    span.set_attribute("cache_hit", hit is not None)
             except DB_ERRORS:
                 raise unavailable() from None
             if hit:
@@ -278,17 +344,25 @@ def create_app(
                 outcome = "circuit_open"
             else:
                 trial = step.provider in circuit.trial  # this request holds the half-open trial
-                try:
-                    result = await attempt(step, body, key, entry)
-                except GatewayError as stop:
-                    attempts.append(
-                        Attempt(provider=step.provider, model=step.model, outcome=stop.code)
-                    )
-                    entry.attempts = [a.model_dump() for a in attempts]
-                    raise
-                finally:
-                    if trial:
-                        circuit.release(step.provider)
+                with tel.span("provider.attempt", provider=step.provider, model=step.model) as span:
+                    try:
+                        result = await attempt(step, body, key, entry)
+                    except GatewayError as stop:
+                        span.set_attribute("outcome", stop.code)
+                        attempts.append(
+                            Attempt(provider=step.provider, model=step.model, outcome=stop.code)
+                        )
+                        entry.attempts = [a.model_dump() for a in attempts]
+                        raise
+                    finally:
+                        if trial:
+                            circuit.release(step.provider)
+                    if isinstance(result, ChatResponse):
+                        span.set_attribute("outcome", "ok")
+                        span.set_attribute("input_tokens", result.usage.prompt_tokens)
+                        span.set_attribute("output_tokens", result.usage.completion_tokens)
+                    else:
+                        span.set_attribute("outcome", result)
                 if isinstance(result, ChatResponse):
                     attempts.append(Attempt(provider=step.provider, model=step.model, outcome="ok"))
                     entry.attempts = [a.model_dump() for a in attempts]
@@ -309,12 +383,12 @@ def create_app(
 
     @app.post("/v1/chat/completions", responses=ERRORS)
     async def chat_completions(
-        body: ChatRequest, request: Request, response: Response, key: Key
+        body: ChatRequest, request: Request, response: Response, key: ChatKey
     ) -> ChatResponse:
+        entry: ledger.Entry = request.state.entry
         if body.stream:
             raise GatewayError(400, "stream_not_supported", "Streaming is not supported.")
         await limit_rate(key)
-        started = time.monotonic()
         tag = request.headers.get(TAG_HEADER)
         try:
             async with db().acquire() as conn:
@@ -325,20 +399,8 @@ def create_app(
             if tag is not None:
                 raise GatewayError(404, "route_not_found", f"Unknown {TAG_HEADER} rule.")
             raise GatewayError(404, "model_not_found", "Unknown model; see GET /v1/models.")
-        entry = ledger.Entry(request.state.request_id, key.id, rule.name)
-        try:
-            answer = await run_rule(rule, body, key, entry)
-            entry.status = 200
-        except GatewayError as failure:
-            entry.status = failure.status
-            raise
-        finally:
-            entry.latency_ms = int((time.monotonic() - started) * 1000)
-            try:
-                async with db().acquire() as conn:
-                    await ledger.record(conn, entry)
-            except DB_ERRORS as failure:
-                log.error("ledger write failed: %s", type(failure).__name__)
+        entry.route = rule.name
+        answer = await run_rule(rule, body, key, entry)
         response.headers[MODEL_HEADER] = answer.model
         response.headers[COST_HEADER] = str(entry.cost_microusd)
         return answer

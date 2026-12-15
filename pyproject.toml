@@ -20,6 +20,11 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.13"
 strict = true
-files = ["citegate", "tools", "tests"]
+files = ["citegate", "tools", "tests", "evaluation"]
 plugins = ["pydantic.mypy"]
 explicit_package_bases = true
+
+# CiteFlow runs in its own virtual environment (.tools/citeflow), so its modules are not here.
+[[tool.mypy.overrides]]
+module = ["citeflow.*", "universe.*", "evaluation.run", "evaluation.score"]
+ignore_missing_imports = true

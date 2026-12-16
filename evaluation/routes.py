@@ -1,20 +1,25 @@
 """Write the Phase 8 evaluation rules (docs/DECISIONS.md D-038) into the routes table.
 
-    .venv\\Scripts\\python.exe -m evaluation.routes
+    .venv\\Scripts\\python.exe -m evaluation.routes [--local-model NAME]
+
+`--local-model` replaces the local step's model (any model Ollama serves, or `fake` for the fake
+provider), for a rebuild without the CiteTune model. The recorded rules use the default.
 
 Runs in CiteGate's own virtual environment, against CITEGATE_DATABASE_URL. Cache TTL 0, so that
 no pass reuses another's answers.
 """
 
+import argparse
 import asyncio
 import json
+from typing import Any
 
 import asyncpg
 
 from citegate.config import Settings
 
-LOCAL = {"provider": "ollama", "model": "citetune-q4-half-flag4:4b", "timeout_s": 20}
-HOSTED = {"provider": "anthropic", "model": "claude-haiku-5-5", "timeout_s": 60}
+LOCAL: dict[str, Any] = {"provider": "ollama", "model": "citetune-q4-half-flag4:4b", "timeout_s": 20}
+HOSTED: dict[str, Any] = {"provider": "anthropic", "model": "claude-haiku-5-5", "timeout_s": 60}
 ROUTES = {
     "eval-local": [LOCAL],
     "eval-hosted": [HOSTED],
@@ -22,10 +27,17 @@ ROUTES = {
 }
 
 
-async def write(url: str) -> None:
+def routes(local_model: str = LOCAL["model"]) -> dict[str, list[dict[str, Any]]]:
+    """The D-038 rules, with another local model if one is given."""
+    provider = "fake" if local_model == "fake" else "ollama"
+    local = LOCAL | {"provider": provider, "model": local_model}
+    return {name: [local if s is LOCAL else s for s in steps] for name, steps in ROUTES.items()}
+
+
+async def write(url: str, chosen: dict[str, list[dict[str, Any]]]) -> None:
     conn = await asyncpg.connect(url)
     try:
-        for name, steps in ROUTES.items():
+        for name, steps in chosen.items():
             await conn.execute(
                 "INSERT INTO routes (name, steps, cache_ttl_s) VALUES ($1, $2, 0)"
                 " ON CONFLICT (name) DO UPDATE SET steps = EXCLUDED.steps, cache_ttl_s = 0",
@@ -37,11 +49,14 @@ async def write(url: str) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m evaluation.routes")
+    parser.add_argument("--local-model", default=LOCAL["model"])
+    chosen = routes(parser.parse_args().local_model)
     db = Settings().database_url
     if db is None:
         raise SystemExit("Set CITEGATE_DATABASE_URL.")
-    asyncio.run(write(db.get_secret_value()))
-    for name, steps in ROUTES.items():
+    asyncio.run(write(db.get_secret_value(), chosen))
+    for name, steps in chosen.items():
         print(name, " -> ".join(f"{s['model']} ({s['timeout_s']} s)" for s in steps))
 
 

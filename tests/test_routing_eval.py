@@ -128,3 +128,13 @@ def test_no_common_scenario_and_no_hosted_cost_are_not_judged() -> None:
         {"fallback": run_summary("fallback", 94, 0), "hosted": run_summary("hosted", 99, 0)}
     )
     assert "not checked (rule 2 cost nothing" in free
+
+
+def test_a_rebuild_can_swap_the_local_model_and_keep_the_rest() -> None:
+    from evaluation.routes import routes
+
+    assert routes() == ROUTES
+    fake = routes("fake")
+    assert fake["eval-local"] == [{"provider": "fake", "model": "fake", "timeout_s": 20}]
+    assert fake["eval-fallback"][1] == ROUTES["eval-hosted"][0]
+    assert routes("qwen3:8b")["eval-local"][0]["provider"] == "ollama"

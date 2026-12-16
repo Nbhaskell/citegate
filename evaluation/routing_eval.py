@@ -8,6 +8,9 @@ gateway(s) running (see evaluation/report.md) and an evaluation key in CITEGATE_
     .tools\\citeflow\\.venv\\Scripts\\python.exe evaluation\\routing_eval.py run local
     .tools\\citeflow\\.venv\\Scripts\\python.exe evaluation\\routing_eval.py summarize
 
+`run RULE --set dev` runs CiteFlow's public dev set (42 scenarios) instead, for a rebuild
+without CiteTune's private sealed inputs (D-040); dev runs are not summarized for the report.
+
 `run RULE` makes one pass over the sealed set (a complete run refuses a second; a stopped run
 continues). Run files and side files (one line per model call: rule, model that answered, cost)
 go to git-ignored data/eval/. `summarize` scores every complete run with CiteFlow's scorer and
@@ -112,19 +115,23 @@ def _rows(path: Path) -> list[dict[str, Any]]:
     return list(read_records(path))
 
 
-def run(rule: str, key: str) -> Path:
+def run(rule: str, key: str, which: str = "sealed") -> Path:
     import anyio
     import universe.build as build
     from citeflow.config import Settings
     from citeflow_gateway import GatewayProvider  # type: ignore[import-not-found]  # sibling script
-    from evaluation.run import git_state, header, results, run_one
+    from evaluation.run import GOLDEN, git_state, header, results, run_one
     from universe.schema import load_golden
 
-    golden_path = SEALED / "sealed.json"
-    sha = hashlib.sha256(golden_path.read_bytes()).hexdigest()
-    if sha != SEALED_SHA256:
-        raise SystemExit("The sealed set is not the one recorded in D-038.")
-    build.FACTS_PATH = SEALED / "facts.json"  # run_one reads the business name from the facts
+    if which == "dev":
+        golden_path = GOLDEN / "dev.json"  # CiteFlow's own facts and dev set
+        sha = hashlib.sha256(golden_path.read_bytes()).hexdigest()
+    else:
+        golden_path = SEALED / "sealed.json"
+        sha = hashlib.sha256(golden_path.read_bytes()).hexdigest()
+        if sha != SEALED_SHA256:
+            raise SystemExit("The sealed set is not the one recorded in D-038.")
+        build.FACTS_PATH = SEALED / "facts.json"  # run_one reads the business name from them
     bill_to = build.load_facts()["business"]["name"]
     golden = load_golden(golden_path)
     url, plain, escalated = RULES[rule]
@@ -135,12 +142,12 @@ def run(rule: str, key: str) -> Path:
     settings = Settings(_env_file=None)  # CiteFlow's defaults; CiteGate's .env is not read
 
     RUNS.mkdir(parents=True, exist_ok=True)
-    earlier = sorted(RUNS.glob(f"sealed-{rule}-*.jsonl"))
+    earlier = [p for p in sorted(RUNS.glob(f"{which}-{rule}-*.jsonl")) if ".calls." not in p.name]
     if earlier:
         out = earlier[0]
         rows = _rows(out)
         if rows[0]["golden"]["sha256"] != sha:
-            raise SystemExit(f"{out.name} was run on another version of the sealed set.")
+            raise SystemExit(f"{out.name} was run on another version of the {which} set.")
         done = {r["scenario"] for r in results(rows)}
         if len(done) >= len(golden.scenarios):
             raise SystemExit(f"{out.name} is complete: each rule runs the sealed set once.")
@@ -148,8 +155,8 @@ def run(rule: str, key: str) -> Path:
         with out.open("a", encoding="utf-8") as f:
             f.write(json.dumps(resumed | git_state()) + "\n")  # the scorer needs commit and dirty
     else:
-        out = RUNS / f"sealed-{rule}-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}.jsonl"
-        head = header("sealed", golden_path, provider, settings)
+        out = RUNS / f"{which}-{rule}-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}.jsonl"
+        head = header(which, golden_path, provider, settings)
         head.update(repeats=1, only=None, rule=rule)
         out.write_text(json.dumps(head) + "\n", encoding="utf-8")
         done = set()
@@ -246,7 +253,9 @@ def paired_bootstrap(a: dict[str, Any], b: dict[str, Any], rounds: int = 2000) -
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="evaluation/routing_eval.py")
     sub = parser.add_subparsers(dest="step", required=True)
-    sub.add_parser("run").add_argument("rule", choices=list(RULES))
+    run_parser = sub.add_parser("run")
+    run_parser.add_argument("rule", choices=list(RULES))
+    run_parser.add_argument("--set", dest="which", choices=["sealed", "dev"], default="sealed")
     sub.add_parser("summarize")
     args = parser.parse_args(argv)
     if args.step == "summarize":
@@ -254,7 +263,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     key = os.environ.get("CITEGATE_API_KEY")
     if not key:
         raise SystemExit("Set CITEGATE_API_KEY to the evaluation key.")
-    run(args.rule, key)
+    run(args.rule, key, args.which)
     return 0
 
 

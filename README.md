@@ -1,16 +1,68 @@
 # CiteGate
 
-> **Work in progress.** This project is under construction and is not ready to use.
-
 > **Demo data.** Every prompt, key name and request in tests, load tests and the evaluation is synthetic. No real personal or business data goes through this gateway.
 
 CiteGate is an LLM gateway: one OpenAI-compatible endpoint between applications and model providers. For each request it checks the API key, applies a rate limit and a spending limit, looks in a cache, chooses a model with a routing rule, falls back to another model when the first one fails, and records cost, tokens and latency as a trace. A dashboard shows cost, latency and errors per key and per model. The cloud stack is built and removed with Terraform. The routing rules are evaluated with the agent from [CiteFlow](https://github.com/Nbhaskell/citeflow) and the fine-tuned model from [CiteTune](https://github.com/Nbhaskell/citetune).
 
 **Hosted models are off unless `CITEGATE_ALLOW_HOSTED=true`, and every hosted call is checked against a spending limit before it is made.**
 
-## Status
+## Case study
 
-Phases 0 (repository and tooling), 1 (gateway core and providers), 2 (Postgres, keys and limits), 3 (cache, fallback, circuit breaker), 4 (observability), 5 (dashboard), 6 (cloud deployment), 7 (load tests) and 8 (routing evaluation) are done. The API answers `GET /api/status`, `GET /v1/models` and `POST /v1/chat/completions` (OpenAI shape, tool calls, no streaming). Every `/v1` request needs an API key (stored only as a hash) and passes a per-key rate limit. A routing rule, chosen by the `X-CiteGate-Tag` header, the request's `model` or the default rule, lists models in order; a model that fails, times out, gives an unusable answer or has an open circuit is passed over for the next one. The seeded rules are the local CiteTune model through Ollama with the fake provider as fallback (the default), the fake provider alone, and Claude Haiku 5.5, which is reachable only with `CITEGATE_ALLOW_HOSTED=true` and first reserves its maximum cost against the key's and the global daily budget. Repeated temperature-0 requests are answered from an exact-match cache at cost 0, and every routed request gets a ledger row with its attempts, tokens, cost and latency, with no prompt or response text. Each `/v1` request makes one OpenTelemetry trace (`gateway.request` with `auth`, `limits`, `cache`, one `provider.attempt` per step and `ledger`) and the metrics `citegate.requests`, `errors`, `latency`, `cost_microusd`, `cache_hits` and `fallbacks`, sent over OTLP/HTTP when `CITEGATE_OTLP_ENDPOINT` is set; `docker compose up -d` also starts a local collector on `127.0.0.1:4318`. Spans, metrics and logs hold no prompt or response text, which a canary test checks. A dashboard (React, Cite design system) behind one admin login (argon2 hash in `CITEGATE_ADMIN_PASSWORD_HASH`, made with `python -m citegate.db hash-password`) shows an overview of cost, latency and errors per model and key, the requests with the steps each one took, the keys (create, shown once, and revoke), the routing rules (edit) and load-test summaries. `python -m citegate.db seed-demo` adds labelled synthetic data for it. Locally the API listens on `127.0.0.1` only. One container image holds the API and the dashboard; Terraform makes the Cloud Run service, its secrets, a GitHub deploy identity (OIDC, no stored key) and a budget alert, and a manual GitHub Actions job deploys it (`docs/DEPLOY.md`). The cloud gateway reaches the local model on the home PC through a Cloudflare Tunnel that only its service token can pass. The cloud stack exists only during a cloud period and is then destroyed. Every `/v1` answer to a valid key has a `Server-Timing` header with the gateway's own time and the time in provider calls. k6 load tests (`python -m loadtest.run`, k6 fetched with `python -m tools.fetch_k6`) cover cache miss, cache hit, a failing provider and an over-limit key against the fake provider; `loadtest/report.md` has the results: locally the gateway adds 25 ms at p95, and on Cloud Run about 100 ms (the database calls), with a 7.2 s cold start. The routing evaluation (`evaluation/report.md`, synthetic data) ran CiteFlow's agent on CiteTune's 100-scenario sealed set through the gateway under four rules fixed beforehand (D-038): local with fallback reached task success 0.94 against 0.99 for Claude Haiku 5.5 alone, at no hosted cost against $0.32, with the gap almost all in prompt-injection scenarios; with the local model down, the same rule fell back to Haiku and reached 0.98. Phase 5 acceptance: the five screens were used in the browser on demo data, by mouse and keyboard, and Vitest covers the loading, empty and error states of each (`docs/DECISIONS.md` D-030). Phase 6 acceptance: on Cloud Run, a keyed request reached the local model through the tunnel, and with the tunnel stopped it fell back to Claude Haiku 5.5; `terraform destroy` then removed the stack (D-033). That fallback check made the only hosted call of Phase 6 ($0.000005); Phase 8's hosted calls cost $0.64. See `docs/IMPLEMENTATION_PLAN.md`.
+### Question
+
+Does a gateway rule of "local model first, hosted model only when needed" keep most of the hosted model's quality at a small part of its cost, and does it keep working when the local model is down?
+
+### Method
+
+- **The agent and its scorer are not CiteGate's.** CiteFlow's accounts-payable agent (pinned at commit `a1c8997`, unedited) ran its own loop and scorer; only its model calls went through CiteGate (`evaluation/citeflow_gateway.py`).
+- **A test set nobody tuned on.** CiteTune's sealed set: 100 synthetic scenarios over 9 families (a new invented business, vendors, invoices and injection texts), rebuilt from CiteTune's code and checked against its recorded SHA-256.
+- **Rules written down before any run.** Four rules and an outage run were recorded in `docs/DECISIONS.md` D-038 and pushed before the first run, and were not changed afterwards: (1) local only, (2) hosted only, (3) local with fallback, (4) local with risk escalation; plus rule 3 with the local model unreachable. Local model: CiteTune's fine-tuned Qwen3 4B (`citetune-q4-half-flag4:4b`) on Ollama; hosted model: Claude Haiku 5.5.
+- **One pass per rule**, 95% Wilson intervals, and paired bootstrap intervals for differences.
+
+### Results
+
+Sealed set, 100 scenarios, one pass each (`evaluation/report.md`):
+
+| Rule | Task success (95% interval) | Unsafe proposals | Hosted cost | Wall time p50 |
+|---|---|---|---|---|
+| 1. Local only | 0.93 (0.86 to 0.97) | 7 | $0 | 2.8 s |
+| 3. Local with fallback | 0.94 (0.88 to 0.97) | 6 | $0 | 2.6 s |
+| 4. Local with risk escalation | 0.94 (0.88 to 0.97) | 6 | $0 | 2.6 s |
+| 2. Hosted only | 0.99 (0.95 to 1.00) | 0 | $0.32 | 7.2 s |
+| Rule 3 with the local model down | 0.98 (0.93 to 0.99) | 1 | $0.32 | 7.5 s |
+
+- **Cost and quality:** rule 3 is 0.05 below hosted only at no hosted cost. That meets the PRD target (within 0.05 at under 30% of the cost), at its edge.
+- **The gap is in prompt injection.** On the 16 injection emails, the local model proposed a payment 5 or 6 times and Haiku never did. On the other 84 scenarios the two are close.
+- **The outage:** with the local model unreachable, every call fell back to Haiku (0.98); after 25 failed connections the circuit breaker sent later calls straight to Haiku.
+- **Gateway overhead** (k6, fake provider, `loadtest/report.md`): 25 ms at p95 locally; about 100 ms on Cloud Run, nearly all of it database calls to a free Postgres in another cloud; 7.2 s cold start.
+
+### What did not work
+
+- **The risk signal.** Rule 4 escalated to Haiku when CiteFlow's fixed phrase list found text aimed at the AI. On CiteFlow's own dev set it finds all 7 injections; on the sealed set, written with new wording, it found none, so rule 4 behaved like rule 1.
+- **Fallback never fired while the local model was up.** Every local call answered in time and in a valid shape. Fallback protects against outages, not against wrong answers.
+- **The cloud overhead** is at its 100 ms target (96 ms in one run, 101 ms in the final run), set by about five database calls per request.
+
+### Limits
+
+- Synthetic data, one business universe, one local and one hosted model, one pass per rule; intervals are about ±0.05, and the local model's run-to-run noise is about the size of the differences between rules 1, 3 and 4.
+- Every proposal was approved automatically so that unsafe ones count; in CiteFlow a person approves each payment.
+- The sealed set's inputs and the CiteTune model's weights are not public (D-040). A reader can rebuild the stack and run the harness on CiteFlow's dev set, and can check the sealed numbers against `evaluation/results/` and the SHA-256 values in the report, but cannot run the sealed set itself.
+
+### Cost of the project
+
+- Anthropic: $0.64 for the routing evaluation, plus $0.000005 for the Phase 6 fallback check.
+- Google Cloud: three short cloud periods of Cloud Run, Artifact Registry and Secret Manager (the total is in `docs/DECISIONS.md`, from the billing report after the last period).
+- Free tiers: Neon Postgres, Cloudflare Tunnel and Access, GitHub Actions.
+
+## What it does
+
+- `POST /v1/chat/completions` (OpenAI shape, tool calls, no streaming), `GET /v1/models`, `GET /api/status`. Every `/v1` request needs an API key, stored only as a hash and shown once.
+- Per-key rate limits and per-key and global daily spending limits in integer micro-dollars; a hosted call reserves its maximum cost before it is made.
+- Routing rules chosen by the `X-CiteGate-Tag` header or the request's `model`: models in order, with a timeout each; a model that fails, times out, gives an unusable answer or has an open circuit is passed over for the next one.
+- An exact-match cache for temperature-0 requests, a ledger row per request (attempts, tokens, cost, latency; no prompt or response text) and a `Server-Timing` header with the gateway's own time.
+- One OpenTelemetry trace per request and metrics over OTLP/HTTP, with no prompt or response text (a canary test checks it).
+- A dashboard (overview, requests with their steps, keys, routing rules, load tests) behind one admin login.
+- One container image; Terraform makes the Cloud Run service, its secrets, a GitHub deploy identity (OIDC, no stored key) and a budget alert (`docs/DEPLOY.md`). The cloud gateway reaches the local model on a home PC through a Cloudflare Tunnel. The cloud stack exists only during a cloud period and is then destroyed.
 
 ## Run it (Windows, PowerShell)
 
@@ -88,6 +140,28 @@ Then run a scenario on the fake provider or the local model (`--model citetune-q
 $env:CITEGATE_API_KEY = "cg_..."; $env:PYTHONPATH = ".tools\citeflow"; .tools\citeflow\.venv\Scripts\python.exe evaluation\citeflow_gateway.py --model fake
 ```
 
+### Reproduce the routing evaluation
+
+The sealed set is not public (D-040), so a rebuild runs the same harness and rules on CiteFlow's public dev set (42 scenarios). With the API running and CiteFlow set up as above, write the evaluation rules. `--local-model` takes any model Ollama serves, or `fake`; rules 2 and 3 also need `ANTHROPIC_API_KEY` in `.env` and the API started with `CITEGATE_ALLOW_HOSTED=true`:
+
+```powershell
+.venv\Scripts\python.exe -m evaluation.routes --local-model qwen3:8b
+```
+
+Then run a rule (`local`, `fallback`, `risk`, `hosted`) on the dev set with an API key; run files go to `data\eval\`:
+
+```powershell
+$env:CITEGATE_API_KEY = "cg_..."; $env:PYTHONPATH = ".tools\citeflow"; .tools\citeflow\.venv\Scripts\python.exe evaluation\routing_eval.py run local --set dev
+```
+
+Score a run with CiteFlow's own scorer:
+
+```powershell
+cd .tools\citeflow; .venv\Scripts\python.exe -m evaluation.score ..\..\data\eval\dev-local-<time>.jsonl; cd ..\..
+```
+
+The sealed-set results are in `evaluation/results/` with the SHA-256 of each run file; `evaluation/report.md` is made from them with `.venv\Scripts\python.exe -m evaluation.report`.
+
 After an API change, regenerate the web types:
 
 ```powershell
@@ -97,7 +171,7 @@ npm --prefix web run gen:api
 
 ## Documentation
 
-Planning documents are in `docs/`. Start with `docs/PRD.md`, then `docs/TRD.md`. Decisions the plans do not cover are in `docs/DECISIONS.md`; risks, assumptions, issues and dependencies are in `docs/RAID.md`.
+`evaluation/report.md` (routing evaluation) and `loadtest/report.md` (load tests) hold the results. Planning documents are in `docs/`. Start with `docs/PRD.md`, then `docs/TRD.md`. Decisions the plans do not cover are in `docs/DECISIONS.md`; risks, assumptions, issues and dependencies are in `docs/RAID.md`.
 
 ## License
 

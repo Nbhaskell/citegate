@@ -5,7 +5,7 @@ import asyncpg
 import pytest
 
 from citegate.auth.keys import PREFIX, create_key, find_key, hash_key, revoke_key
-from citegate.db import migrate
+from citegate.db import create_pool, migrate
 from citegate.db.__main__ import main as db_main
 from citegate.limits import budget, rate
 from tests.conftest import run
@@ -99,3 +99,22 @@ def test_cli_adds_and_revokes_a_key(
     assert db_main(["add-key", "cli"]) == 1  # the name is taken
     assert db_main(["revoke-key", "cli"]) == 0
     assert run(lambda c: find_key(c, key)) is None
+
+
+def test_a_pool_connection_left_in_a_transaction_comes_back_rolled_back(db: str) -> None:
+    async def check() -> tuple[bool, int]:
+        pool = await create_pool(db)
+        try:
+            async with pool.acquire() as conn:
+                tx = conn.transaction()
+                await tx.start()
+                await conn.execute("CREATE TEMP TABLE left_open (n int)")
+            async with pool.acquire() as conn:
+                found = await conn.fetchval(
+                    "SELECT count(*) FROM pg_tables WHERE tablename = 'left_open'"
+                )
+                return conn.is_in_transaction(), found
+        finally:
+            await pool.close()
+
+    assert asyncio.run(check()) == (False, 0)

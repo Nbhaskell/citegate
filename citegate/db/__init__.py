@@ -11,9 +11,16 @@ MIGRATION_LOCK = 0x43_47_44_42  # any fixed number; one migrate at a time across
 DB_ERRORS = (OSError, asyncpg.PostgresError, asyncpg.InterfaceError)
 
 
+async def rollback_only(conn: asyncpg.Connection) -> None:
+    """Pool reset: the gateway keeps no session state (no LISTEN, SET or session locks), so the
+    default reset query is one wasted round trip per acquire (22 ms to Neon, D-035)."""
+    if conn.is_in_transaction():
+        await conn.execute("ROLLBACK")
+
+
 async def create_pool(url: str) -> asyncpg.Pool:
     # min_size=0: no connection at startup, so the API starts and reports a database outage.
-    return await asyncpg.create_pool(url, min_size=0, max_size=10)
+    return await asyncpg.create_pool(url, min_size=0, max_size=10, reset=rollback_only)
 
 
 async def migrate(conn: asyncpg.Connection) -> list[str]:

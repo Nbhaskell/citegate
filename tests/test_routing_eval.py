@@ -137,4 +137,8 @@ def test_a_rebuild_can_swap_the_local_model_and_keep_the_rest() -> None:
     fake = routes("fake")
     assert fake["eval-local"] == [{"provider": "fake", "model": "fake", "timeout_s": 20}]
     assert fake["eval-fallback"][1] == ROUTES["eval-hosted"][0]
-    assert routes("qwen3:8b")["eval-local"][0]["provider"] == "ollama"
+    assert routes("qwen3:8b", 120)["eval-local"][0] == {
+        "provider": "ollama",
+        "model": "qwen3:8b",
+        "timeout_s": 120,
+    }

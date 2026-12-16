@@ -142,13 +142,13 @@ $env:CITEGATE_API_KEY = "cg_..."; $env:PYTHONPATH = ".tools\citeflow"; .tools\ci
 
 ### Reproduce the routing evaluation
 
-The sealed set is not public (D-040), so a rebuild runs the same harness and rules on CiteFlow's public dev set (42 scenarios). With the API running and CiteFlow set up as above, write the evaluation rules. `--local-model` takes any model Ollama serves, or `fake`; rules 2 and 3 also need `ANTHROPIC_API_KEY` in `.env` and the API started with `CITEGATE_ALLOW_HOSTED=true`:
+The sealed set is not public (D-040), so a rebuild runs the same harness and rules on CiteFlow's public dev set (42 scenarios). With the API running and CiteFlow set up as above, write the evaluation rules. `--local-model` takes any model Ollama serves, or `fake`, and `--local-timeout` gives a slower model more than the recorded 20 s per call; rules 2 and 3 also need `ANTHROPIC_API_KEY` in `.env` and the API started with `CITEGATE_ALLOW_HOSTED=true`:
 
 ```powershell
-.venv\Scripts\python.exe -m evaluation.routes --local-model qwen3:8b
+.venv\Scripts\python.exe -m evaluation.routes --local-model qwen3:8b --local-timeout 120
 ```
 
-Then run a rule (`local`, `fallback`, `risk`, `hosted`) on the dev set with an API key; run files go to `data\eval\`:
+Then run a rule (`local`, `fallback`, `risk`, `hosted`) on the dev set with an API key. Run files go to `data\eval\`; a complete run is not run again, so delete its two files to repeat it:
 
 ```powershell
 $env:CITEGATE_API_KEY = "cg_..."; $env:PYTHONPATH = ".tools\citeflow"; .tools\citeflow\.venv\Scripts\python.exe evaluation\routing_eval.py run local --set dev

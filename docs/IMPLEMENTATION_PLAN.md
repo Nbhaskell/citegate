@@ -103,7 +103,7 @@ Tasks
 3. Pre-publish checklist.
 4. Cloud stack destroyed; final check of the billing report.
 
-Acceptance: the checklist passes; a reader can rebuild the local stack and the routing evaluation from the README.
+Acceptance: the checklist passes; a reader can rebuild the local stack and run the routing-evaluation harness on CiteFlow's public dev set from the README, and can check the sealed-set numbers against the committed summaries and SHA-256 values (D-040).
 
 ## After v1
 

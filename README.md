@@ -154,7 +154,7 @@ Then run a rule (`local`, `fallback`, `risk`, `hosted`) on the dev set with an A
 $env:CITEGATE_API_KEY = "cg_..."; $env:PYTHONPATH = ".tools\citeflow"; .tools\citeflow\.venv\Scripts\python.exe evaluation\routing_eval.py run local --set dev
 ```
 
-Score a run with CiteFlow's own scorer:
+A large model is slow here: with `qwen3:8b` one dev scenario took about 3 minutes on the test PC, against about 3 seconds for the CiteTune 4B model. Score a run (also a stopped one) with CiteFlow's own scorer:
 
 ```powershell
 cd .tools\citeflow; .venv\Scripts\python.exe -m evaluation.score ..\..\data\eval\dev-local-<time>.jsonl; cd ..\..

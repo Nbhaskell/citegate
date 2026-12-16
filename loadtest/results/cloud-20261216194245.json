@@ -1,0 +1,50 @@
+{
+  "target": "cloud",
+  "run_at": "2026-12-16T19:42:45.842111+00:00",
+  "vus": 10,
+  "seconds": 30,
+  "cold_start_ms": null,
+  "warm_ms": null,
+  "scenarios": {
+    "cache_miss": {
+      "requests": 1564,
+      "error_rate": 0,
+      "limited": 0,
+      "p50_ms": 188.73745000000002,
+      "p95_ms": 201.959035,
+      "p99_ms": 266.98735699999975,
+      "overhead_p50_ms": 90.3,
+      "overhead_p95_ms": 96
+    },
+    "cache_hit": {
+      "requests": 1569,
+      "error_rate": 0,
+      "limited": 0,
+      "p50_ms": 189.185,
+      "p95_ms": 206.38157999999999,
+      "p99_ms": 259.82147999999995,
+      "overhead_p50_ms": 89.8,
+      "overhead_p95_ms": 94.5
+    },
+    "failing_provider": {
+      "requests": 1584,
+      "error_rate": 0,
+      "limited": 0,
+      "p50_ms": 188.10035,
+      "p95_ms": 200.37855499999995,
+      "p99_ms": 251.43054200000066,
+      "overhead_p50_ms": 90.2,
+      "overhead_p95_ms": 95.68499999999999
+    },
+    "over_limit": {
+      "requests": 342,
+      "error_rate": 0,
+      "limited": 262,
+      "p50_ms": 190.9798,
+      "p95_ms": 201.33619000000002,
+      "p99_ms": 206.437758,
+      "overhead_p50_ms": 87.05000000000001,
+      "overhead_p95_ms": 95.225
+    }
+  }
+}

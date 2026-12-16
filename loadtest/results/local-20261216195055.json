@@ -1,0 +1,50 @@
+{
+  "target": "local",
+  "run_at": "2026-12-16T19:50:55.942709+00:00",
+  "vus": 10,
+  "seconds": 30,
+  "cold_start_ms": null,
+  "warm_ms": null,
+  "scenarios": {
+    "cache_miss": {
+      "requests": 12824,
+      "error_rate": 0,
+      "limited": 0,
+      "p50_ms": 22.317050000000002,
+      "p95_ms": 27.446055,
+      "p99_ms": 33.18267200000002,
+      "overhead_p50_ms": 19.9,
+      "overhead_p95_ms": 24.584999999999855
+    },
+    "cache_hit": {
+      "requests": 12916,
+      "error_rate": 0,
+      "limited": 0,
+      "p50_ms": 22.3938,
+      "p95_ms": 26.4809,
+      "p99_ms": 29.673200000000012,
+      "overhead_p50_ms": 19.9,
+      "overhead_p95_ms": 23.6
+    },
+    "failing_provider": {
+      "requests": 12447,
+      "error_rate": 0,
+      "limited": 0,
+      "p50_ms": 23.1254,
+      "p95_ms": 27.900319999999994,
+      "p99_ms": 31.571643999999992,
+      "overhead_p50_ms": 20.6,
+      "overhead_p95_ms": 25
+    },
+    "over_limit": {
+      "requests": 10314,
+      "error_rate": 0,
+      "limited": 10194,
+      "p50_ms": 6.33105,
+      "p95_ms": 7.887115,
+      "p99_ms": 9.566800000000002,
+      "overhead_p50_ms": 5.8,
+      "overhead_p95_ms": 6.9
+    }
+  }
+}

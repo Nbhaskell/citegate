@@ -116,3 +116,15 @@ def test_a_gap_of_exactly_the_margin_is_within_it() -> None:
     text = render({"fallback": run_summary("fallback", 94, 0),
                    "hosted": run_summary("hosted", 99, 300_000)})  # fmt: skip
     assert "success gap +0.05, cost 0% of rule 2: **pass**" in text
+
+
+def test_no_common_scenario_and_no_hosted_cost_are_not_judged() -> None:
+    from evaluation.report import render
+
+    a = {"per_scenario": [scenario(1, True)]}
+    b = {"per_scenario": [scenario(2, True)]}
+    assert paired_bootstrap(a, b)["diff"] is None
+    free = render(
+        {"fallback": run_summary("fallback", 94, 0), "hosted": run_summary("hosted", 99, 0)}
+    )
+    assert "not checked (rule 2 cost nothing" in free

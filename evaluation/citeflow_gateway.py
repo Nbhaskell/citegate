@@ -129,6 +129,7 @@ class GatewayProvider:
                 headers=self.headers,
             )
         except httpx2.HTTPError as error:
+            self.calls.append({"status": None, "answered": None, "cost": None})
             raise ProviderError(f"Gateway call failed: {type(error).__name__}.") from None
         answered = r.headers.get(MODEL_HEADER) if r.status_code == 200 else None
         self.calls.append(

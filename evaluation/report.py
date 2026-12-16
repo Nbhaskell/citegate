@@ -41,7 +41,9 @@ def target(runs: dict[str, dict[str, Any]]) -> str:
         return "PRD target: not checked yet (rules 2 and 3 are needed)."
     f, h = runs["fallback"], runs["hosted"]
     gap = round(h["success"] - f["success"], 6)  # 0.99 - 0.94 is 0.0500...04 in floats
-    share = f["cost_microusd"] / h["cost_microusd"] if h["cost_microusd"] else 0.0
+    if not h["cost_microusd"]:
+        return "PRD target: not checked (rule 2 cost nothing, so no hosted call was made)."
+    share = f["cost_microusd"] / h["cost_microusd"]
     ok = gap <= SUCCESS_MARGIN and share < COST_SHARE
     return (
         f"PRD target (rule 3 within {SUCCESS_MARGIN:.2f} of rule 2's task success, at under "
@@ -95,6 +97,7 @@ def render(runs: dict[str, dict[str, Any]]) -> str:
             for a, b in PAIRS
             if a in runs and b in runs
             for d in [paired_bootstrap(runs[a], runs[b])]
+            if d["diff"] is not None
         ],
     )  # fmt: skip
     files = table(

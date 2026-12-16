@@ -54,6 +54,8 @@ down? (PRD section 1.) A result of "no" is reported the same way.
   differences use a paired bootstrap over scenarios (CiteFlow's method, 2,000 rounds, seed 0).
   Wall time is each scenario's whole agent run. "Hosted share" is the share of answered model
   calls that Haiku answered, from the runner's side file (`X-CiteGate-Model` of each answer).
+  CiteFlow's run header names the provider of the rule's first step, so the outage run is
+  labelled `ollama` although Haiku answered all of its calls.
 
 ## Results
 

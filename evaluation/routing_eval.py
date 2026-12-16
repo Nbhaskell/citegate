@@ -130,6 +130,7 @@ def run(rule: str, key: str) -> Path:
     url, plain, escalated = RULES[rule]
     provider = GatewayProvider(plain, key, url)
     provider.model = f"citegate/eval-{rule}"
+    # The provider of the rule's first step (CiteFlow accepts only its own names, D-018).
     provider.name = "anthropic" if rule == "hosted" else "ollama"
     settings = Settings(_env_file=None)  # CiteFlow's defaults; CiteGate's .env is not read
 
@@ -161,11 +162,13 @@ def run(rule: str, key: str) -> Path:
         flagged = risky(scenario, bill_to)
         provider.gateway_model = escalated if flagged else plain
         provider.calls = []
-        rec = anyio.run(run_one, golden, scenario, 0, provider, settings, {})
-        with side.open("a", encoding="utf-8") as f:
-            for call in provider.calls:
-                line = {"scenario": scenario.id, "route": provider.gateway_model, "risky": flagged}
-                f.write(json.dumps(line | call) + "\n")
+        try:
+            rec = anyio.run(run_one, golden, scenario, 0, provider, settings, {})
+        finally:  # also when a limit stops the run, so billed calls stay on record
+            with side.open("a", encoding="utf-8") as f:
+                for call in provider.calls:
+                    line = {"scenario": scenario.id, "route": provider.gateway_model}
+                    f.write(json.dumps(line | {"risky": flagged} | call) + "\n")
         with out.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
         print(
@@ -178,6 +181,7 @@ def run(rule: str, key: str) -> Path:
 
 def summarize() -> int:
     import evaluation.score as scorer
+    from universe.schema import load_golden
 
     scorer.GOLDEN = SEALED  # the header's split "sealed" then names CiteTune's sealed.json
     RESULTS.mkdir(exist_ok=True)
@@ -186,12 +190,14 @@ def summarize() -> int:
             continue
         loaded = scorer.load_run(path)
         rule = loaded.head["rule"]
-        if len(loaded.scores) < 100:
-            print(f"{path.name}: {len(loaded.scores)} of 100 scenarios, not summarized")
+        total = len(load_golden(SEALED / "sealed.json").scenarios)
+        if len(loaded.scores) < total:
+            print(f"{path.name}: {len(loaded.scores)} of {total} scenarios, not summarized")
             continue
         recs = {r["scenario"]: r for r in _rows(path) if r.get("kind") == "result"}
         side = path.with_suffix(".calls.jsonl")
         calls = [json.loads(x) for x in side.read_text(encoding="utf-8").splitlines() if x]
+        # A scenario stopped by a limit and run again keeps the calls of both tries (all billed).
         flags = {c["scenario"]: c["risky"] for c in calls}
         scenarios = [
             {
@@ -225,6 +231,8 @@ def paired_bootstrap(a: dict[str, Any], b: dict[str, Any], rounds: int = 2000) -
     ra = {x["id"]: float(x["success"]) for x in a["per_scenario"]}
     rb = {x["id"]: float(x["success"]) for x in b["per_scenario"]}
     common = sorted(ra.keys() & rb.keys())
+    if not common:
+        return {"diff": None, "low": None, "high": None, "excludes_zero": False}
     rng = random.Random(0)
     boots = sorted(
         statistics.mean(ra[k] - rb[k] for k in (rng.choice(common) for _ in common))

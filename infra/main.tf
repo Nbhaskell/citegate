@@ -2,6 +2,7 @@ locals {
   apis = [
     "artifactregistry.googleapis.com",
     "billingbudgets.googleapis.com",
+    "cloudresourcemanager.googleapis.com", # also turned on in the bootstrap: the plan reads the project
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
     "run.googleapis.com",

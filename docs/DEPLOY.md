@@ -53,16 +53,22 @@ gcloud config set project citegate-demo-123456
 3. Make the state bucket (Standard storage in `us-central1` is inside the free tier; versioning keeps old state):
 
 ```powershell
-gcloud storage buckets create gs://citegate-demo-123456-tfstate --location=us-central1 --uniform-bucket-level-access
+gcloud storage buckets create gs://citegate-demo-123456-tfstate --location=us-central1 --uniform-bucket-level-access --public-access-prevention
 ```
 
 ```powershell
 gcloud storage buckets update gs://citegate-demo-123456-tfstate --versioning
 ```
 
-4. Make the Postgres database: in the Neon console, create a project in the AWS US East region nearest to `us-central1`, and copy the **direct** (not pooled) connection string. The direct string avoids PgBouncer, so asyncpg's statement cache works (D-021). Remove `&channel_binding=require` from it: asyncpg passes unknown URL parameters to the server, which refuses them. Keep `sslmode=require`.
+4. Turn on the Cloud Resource Manager API (free). Terraform reads the project number before it can turn on any API itself:
 
-5. Copy `infra/terraform.tfvars.example` to `infra/terraform.tfvars` (git-ignored) and fill in the project, the billing account id (`gcloud billing accounts list`) and the repository.
+```powershell
+gcloud services enable cloudresourcemanager.googleapis.com
+```
+
+5. Make the Postgres database: in the Neon console, create a project in the AWS US East region nearest to `us-central1`, and copy the **direct** (not pooled) connection string. The direct string avoids PgBouncer, so asyncpg's statement cache works (D-021). Remove `&channel_binding=require` from it: asyncpg passes unknown URL parameters to the server, which refuses them. Keep `sslmode=require`.
+
+6. Copy `infra/terraform.tfvars.example` to `infra/terraform.tfvars` (git-ignored) and fill in the project, the billing account id (`gcloud billing accounts list`) and the repository.
 
 ## 2. Apply
 

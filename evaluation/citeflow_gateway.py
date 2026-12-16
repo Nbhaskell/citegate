@@ -25,6 +25,7 @@ import httpx2
 
 GATEWAY = "http://127.0.0.1:8500"
 COST_HEADER = "X-CiteGate-Cost-Microusd"
+MODEL_HEADER = "X-CiteGate-Model"
 # Longer than the gateway's worst case for the local model: /api/show and /api/chat, 600 s each.
 TIMEOUT_S = 1_260.0
 RUNS = Path(__file__).resolve().parents[1] / "data" / "runs"
@@ -115,6 +116,8 @@ class GatewayProvider:
         self.url = url.rstrip("/")
         self.client = client or httpx2.Client(timeout=TIMEOUT_S)
         self.headers = {"Authorization": f"Bearer {key}"}
+        # One entry per call: the model that answered (None when the gateway failed) and the cost.
+        self.calls: list[dict[str, Any]] = []
 
     def complete(self, system: str, messages: list[dict[str, Any]], tools: list[Any]) -> Any:
         from citeflow.providers.base import ModelReply, ProviderError, ToolCall
@@ -127,6 +130,12 @@ class GatewayProvider:
             )
         except httpx2.HTTPError as error:
             raise ProviderError(f"Gateway call failed: {type(error).__name__}.") from None
+        answered = r.headers.get(MODEL_HEADER) if r.status_code == 200 else None
+        self.calls.append(
+            {"status": r.status_code, "answered": answered, "cost": r.headers.get(COST_HEADER)}
+        )
+        if r.status_code in (402, 429):  # a limit: stop, so no scenario is spent on refusals
+            raise SystemExit(f"Gateway answered HTTP {r.status_code}: a limit was reached.")
         try:
             body = r.json()
             if r.status_code != 200:

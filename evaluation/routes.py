@@ -18,7 +18,11 @@ import asyncpg
 
 from citegate.config import Settings
 
-LOCAL: dict[str, Any] = {"provider": "ollama", "model": "citetune-q4-half-flag4:4b", "timeout_s": 20}
+LOCAL: dict[str, Any] = {
+    "provider": "ollama",
+    "model": "citetune-q4-half-flag4:4b",
+    "timeout_s": 20,
+}
 HOSTED: dict[str, Any] = {"provider": "anthropic", "model": "claude-haiku-5-5", "timeout_s": 60}
 ROUTES = {
     "eval-local": [LOCAL],

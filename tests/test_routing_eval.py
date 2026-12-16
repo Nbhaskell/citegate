@@ -84,3 +84,27 @@ def test_paired_bootstrap_sees_a_clear_difference_and_not_a_tie() -> None:
     assert clear["diff"] == 0.5
     assert clear["excludes_zero"]
     assert not paired_bootstrap(better, better)["excludes_zero"]
+
+
+def run_summary(rule: str, wins: int, cost: int) -> dict[str, Any]:
+    scenarios = [scenario(i, i < wins, cost // 100) for i in range(100)]
+    s = summarize_run(rule, scenarios, [{"answered": LOCAL_MODEL}])
+    s.update(run_file=f"{rule}.jsonl", run_file_sha256="0" * 64, citeflow_commit="a1c8997",
+             started_at="2026-12-16T21:00:00+00:00")  # fmt: skip
+    return s
+
+
+def test_report_checks_the_prd_target_and_lists_the_recorded_rules() -> None:
+    from evaluation.report import render
+
+    passing = render({"fallback": run_summary("fallback", 93, 20_000),
+                      "hosted": run_summary("hosted", 95, 200_000)})  # fmt: skip
+    assert "success gap +0.02, cost 10% of rule 2: **pass**" in passing
+    assert (
+        "`eval-fallback` | citetune-q4-half-flag4:4b (20 s), then claude-haiku-5-5 (60 s)"
+        in passing
+    )
+    missing = render({"fallback": run_summary("fallback", 80, 20_000),
+                      "hosted": run_summary("hosted", 95, 200_000)})  # fmt: skip
+    assert "**miss**" in missing
+    assert "not checked yet" in render({"local": run_summary("local", 90, 0)})

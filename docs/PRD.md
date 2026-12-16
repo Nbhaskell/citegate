@@ -35,7 +35,7 @@ The question: **does a gateway rule of "local model first, hosted model only whe
 ## 4. Context and assumptions
 
 - All prompts in tests, load tests and the evaluation are synthetic. No real personal data goes through the gateway.
-- CiteFlow and CiteTune are separate public repositories. CiteGate pins CiteFlow at tag `v0.9-deploy-ready` and uses its runner and scorer without changes. The routing evaluation uses CiteTune's sealed set of 100 scenarios, rebuilt from CiteTune's code (it is not stored in git).
+- CiteFlow and CiteTune are separate public repositories. CiteGate pins CiteFlow at commit `a1c8997` (tag `v0.9-deploy-ready` plus the `suspicious_text` check; D-038) and uses its runner and scorer without changes. The routing evaluation uses CiteTune's sealed set of 100 scenarios, rebuilt from CiteTune's code (it is not stored in git).
 - The local model (CiteTune 4B through Ollama) runs on one home PC with one RTX 3080. It is reachable from the cloud only while that PC is on.
 - The cloud runs only while a demo or a test is needed. When it is not needed, `terraform destroy` removes every billed resource.
 - Free tiers and prices change. They are checked again on the day of the first cloud deploy, and the result is recorded.
@@ -142,4 +142,4 @@ The question: **does a gateway rule of "local model first, hosted model only whe
 
 1. Grafana Cloud or Langfuse for traces? Default: OpenTelemetry to Grafana Cloud (traces and metrics in one free tier); checked in Phase 4.
 2. Serverless Postgres provider for the cloud (for example Neon) or Cloud SQL? Default: a serverless provider with a free tier and scale to zero; checked in Phase 6.
-3. Where does the risk-escalation signal come from? CiteFlow's `suspicious_text` check (D-064, commit `a1c8997`) is not in tag `v0.9-deploy-ready`. Options: pin CiteFlow at `a1c8997` instead of the tag, or copy the phrase list with a reference. Decided before Phase 8; the rules are fixed before any run.
+3. Where does the risk-escalation signal come from? CiteFlow's `suspicious_text` check (D-064, commit `a1c8997`) is not in tag `v0.9-deploy-ready`. Options: pin CiteFlow at `a1c8997` instead of the tag, or copy the phrase list with a reference. Decided before Phase 8; the rules are fixed before any run. **Answered (D-038):** CiteFlow is pinned at `a1c8997` and the harness calls its `suspicious_text`.

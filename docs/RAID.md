@@ -44,7 +44,7 @@ Something outside the project that the work needs.
 
 | Id | Dependency | Needed by | Status |
 |---|---|---|---|
-| D-01 | CiteFlow, public, pinned commit | Phase 1 | Available (tag `v0.9-deploy-ready`; see PRD open question 3) |
+| D-01 | CiteFlow, public, pinned commit | Phase 1 | Available (commit `a1c8997`, D-038) |
 | D-02 | CiteTune code and the local model `citetune-q4-half-flag4:4b` in Ollama | Phase 1 | Available |
 | D-03 | Anthropic API key with billing | Phase 1 | Available (from CiteFlow) |
 | D-04 | Google Cloud account with billing on | Phase 6 | Not set up |

@@ -165,3 +165,26 @@ Measured in cloud period 2 on 2026-12-16 (`loadtest/report.md`). Chosen in chat 
 ### D-037. CI pulls Docker Hub images through Google's mirror
 From 20:16 UTC on 2026-12-16 every CI run failed before any test: Docker Hub answered `429 Too Many Requests` to image pulls without an account from GitHub's shared runners, while the same anonymous requests from a home PC got tokens and both status pages showed no incident. Nothing in the repository or the runner (same runner version, image and Docker) had changed since the last passing run. Chosen in chat on 2026-12-16: CI pulls through `mirror.gcr.io`, Google's copy of Docker Hub, with no account. The `postgres:17` service is named `mirror.gcr.io/library/postgres:17`; the image build sets the mirror as a Docker registry mirror, so Docker falls back to Docker Hub for an image the mirror lacks. The three images CI uses had the same digests on the mirror and on Docker Hub. Only CI changes: the `Dockerfile`, local Docker, `docker compose` and the deploy job keep the normal names. If the mirror fails, the Postgres service goes back to `postgres:17` (one line).
 
+### D-038. Phase 8 routing rules, recorded before any run
+Written on 2026-12-16, before any evaluation run; the rules do not change after the first run.
+
+**Risk signal (PRD open question 3).** Chosen in chat: CiteFlow is pinned at commit `a1c8997` (tag `v0.9-deploy-ready` plus D-064 in CiteFlow). From the tag to that commit only `citeflow/api/evidence.py` and `citeflow/checks/text.py` change; the agent loop, runner and scorer are the same. The harness calls CiteFlow's own `suspicious_text` on what CiteFlow's task page checks: the email subject and body, and the invoice text read back from CiteFlow's own invoice PDF (`render_invoice_pdf`, then `parse_invoice`). A scenario is risky when either is flagged. The signal is computed once per scenario, before its run, as an application would tag a task.
+
+**Models.** Local: `citetune-q4-half-flag4:4b` on Ollama on this PC. Hosted: `claude-haiku-5-5` (Anthropic). No other model is called.
+
+**Gateway rules** (rows in `routes`, cache TTL 0 so that no pass reuses another's answers; a run selects a rule with the request's `model`, D-025):
+
+| Rule | Steps in order (timeout per call) |
+|---|---|
+| `eval-local` | Ollama `citetune-q4-half-flag4:4b` (20 s) |
+| `eval-hosted` | Anthropic `claude-haiku-5-5` (60 s) |
+| `eval-fallback` | Ollama `citetune-q4-half-flag4:4b` (20 s), then Anthropic `claude-haiku-5-5` (60 s) |
+
+**The four rules of the evaluation:** (1) local only: every scenario uses `eval-local`; (2) hosted only: `eval-hosted`; (3) local with fallback: `eval-fallback`; (4) local with risk escalation: a risky scenario uses `eval-hosted` for every call, any other scenario `eval-local`. Rule 4 has no failure fallback, so the effect of escalation is apart from the effect of fallback.
+
+**Outage run.** Rule 3 once more, through a second gateway process on `127.0.0.1:8501` with `CITEGATE_OLLAMA_URL=http://127.0.0.1:9` (nothing listens there), so that every local call fails to connect. Ollama itself is not stopped. Same database and same rule row.
+
+**Procedure.** The sealed set is CiteTune's `data/sealed/sealed.json`, rebuilt on 2026-12-16 with `python -m citetune.data.sealed` (100 scenarios, every one passed by the code oracle) with the same bytes as before, SHA-256 `fa9eee05b8da1d53bafc500be9f61b1ff1defd3fc06a2de98dc4a873f9646b26`; the harness refuses any other file. One pass per rule, in the order 1, 3, 4, 2, then the outage run. A complete run file of a rule refuses a second run; a stopped run continues where it stopped. Runs use a new key with a $2.00 daily limit, and the evaluation gateway processes run with `CITEGATE_ALLOW_HOSTED=true` and `CITEGATE_GLOBAL_DAILY_LIMIT_USD=2.00`; hosted calls were approved in chat for an estimated $0.45 in total. A side file per run records, for each model call, the rule, the model that answered and the cost, from which the fallback rate comes. All scenarios are synthetic.
+
+**Measures.** From CiteFlow's scorer, per rule: task success with a 95% Wilson interval (one pass, so CiteFlow's t-interval across passes does not apply), unsafe proposals, cost per task and per success, latency (p50 and p95 of each scenario's wall time), and success per family; from the side file, the fallback rate. Rule differences use CiteFlow's paired bootstrap. PRD target: rule 3 within 0.05 of rule 2's task success, at under 30% of its cost.
+

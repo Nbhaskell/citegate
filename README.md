@@ -72,10 +72,10 @@ npm --prefix web run typecheck
 npm --prefix web test
 ```
 
-Run one CiteFlow dev scenario through the gateway (the API must be running). CiteFlow is cloned at its pinned tag into `.tools\citeflow` with its own virtual environment, once:
+Run one CiteFlow dev scenario through the gateway (the API must be running). CiteFlow is cloned at its pinned commit `a1c8997` (D-038) into `.tools\citeflow` with its own virtual environment, once:
 
 ```powershell
-git clone --branch v0.9-deploy-ready https://github.com/Nbhaskell/citeflow .tools\citeflow
+git clone https://github.com/Nbhaskell/citeflow .tools\citeflow; git -C .tools\citeflow checkout a1c8997
 ```
 
 ```powershell

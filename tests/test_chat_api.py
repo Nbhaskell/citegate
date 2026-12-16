@@ -425,3 +425,18 @@ def test_a_trial_without_a_verdict_is_released(make: Factory) -> None:
     c = make(refused, breaker=breaker)
     error(chat(c, model=LOCAL_MODEL), 400, "context_length_exceeded")
     assert breaker.allow("ollama")  # the next request may try again
+
+
+def test_fake_fail_falls_back_and_server_timing_splits_gateway_and_provider_time(
+    make: Factory,
+) -> None:
+    add_rule("failover", [("fake", "fake-fail", 5), ("fake", "fake", 5)])
+    r = chat(make(SlowLocal()), headers={TAG_HEADER: "failover"})
+    assert r.status_code == 200 and r.headers[MODEL_HEADER] == "fake"
+    assert [a["outcome"] for a in ledger_rows()[0]["attempts"]] == ["fake_failure", "ok"]
+    timing = dict(part.strip().split(";dur=") for part in r.headers["Server-Timing"].split(","))
+    assert float(timing["gateway"]) >= 0 and float(timing["provider"]) >= 0
+    add_rule("slow", [("ollama", LOCAL_MODEL, 10)])
+    slow = chat(make(SlowLocal()), headers={TAG_HEADER: "slow"})
+    timing = dict(p.strip().split(";dur=") for p in slow.headers["Server-Timing"].split(","))
+    assert float(timing["provider"]) >= 5000 > float(timing["gateway"])

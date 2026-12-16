@@ -20,10 +20,12 @@ class Entry:
     cost_microusd: int = 0
     latency_ms: int = 0
     cache_hit: bool = False
+    provider_ms: float = 0.0  # time inside provider calls; not stored, used for Server-Timing
 
 
 async def record(conn: asyncpg.Connection, entry: Entry) -> None:
     row = asdict(entry)
+    del row["provider_ms"]
     row["attempts"] = json.dumps(row["attempts"])
     columns = list(row)
     await conn.execute(

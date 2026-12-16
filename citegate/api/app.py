@@ -176,6 +176,12 @@ def create_app(
                     }
                 )
             span.set_attributes(labels | {"request_id": response.headers.get("X-Request-ID", "")})
+        # The gateway's own time: the whole request (ledger write included) less provider calls.
+        provider_ms = entry.provider_ms if entry is not None else 0.0
+        own_ms = (time.monotonic() - started) * 1000 - provider_ms
+        response.headers["Server-Timing"] = (
+            f"gateway;dur={own_ms:.1f}, provider;dur={provider_ms:.1f}"
+        )
         return response
 
     async def authenticate(request: Request) -> ApiKey:
@@ -288,8 +294,12 @@ def create_app(
                 except DB_ERRORS:
                     raise unavailable() from None
                 spent = reservation.amount_microusd  # counted in full unless the call says less
-            async with asyncio.timeout(step.timeout_s):
-                done = await provider.complete(body, step.model, step.timeout_s)
+            called = time.monotonic()
+            try:
+                async with asyncio.timeout(step.timeout_s):
+                    done = await provider.complete(body, step.model, step.timeout_s)
+            finally:
+                entry.provider_ms += (time.monotonic() - called) * 1000
             spent = done.cost_microusd
         except budget.BudgetExceeded as over:
             raise GatewayError(

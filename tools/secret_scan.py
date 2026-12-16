@@ -63,9 +63,9 @@ def verify_checksum(data: bytes, expected: str) -> None:
         raise ChecksumError("The download does not match the pinned SHA-256; it was not used.")
 
 
-def extract_binary(asset: str, data: bytes) -> bytes:
-    """Return the bytes of the gitleaks executable. The path inside the archive is never used."""
-    wanted = {"gitleaks", "gitleaks.exe"}
+def extract_binary(asset: str, data: bytes, tool: str = "gitleaks") -> bytes:
+    """Return the bytes of the tool's executable. The path inside the archive is never used."""
+    wanted = {tool, tool + ".exe"}
     if asset.endswith(".zip"):
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             for info in archive.infolist():
@@ -78,7 +78,7 @@ def extract_binary(asset: str, data: bytes) -> bytes:
                     extracted = tar.extractfile(member)
                     if extracted is not None:
                         return extracted.read()
-    raise ValueError("The archive does not contain a gitleaks executable.")
+    raise ValueError(f"The archive does not contain a {tool} executable.")
 
 
 def local_binary(root: Path, system: str) -> Path:

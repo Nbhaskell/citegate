@@ -190,7 +190,10 @@ def same_origin(request: Request) -> None:
 
 def client_address(request: Request, deployed: bool) -> str:
     """Behind Cloud Run, request.client is Google's front end, which appends the caller's
-    address as the last X-Forwarded-For entry; earlier entries come from the caller and can lie."""
+    address as the last X-Forwarded-For entry; earlier entries come from the caller and can lie.
+
+    shortcut: right only on the direct run.app address; behind a load balancer the last entry is
+    the balancer, so count trusted hops if one is added."""
     forwarded = request.headers.get("x-forwarded-for")
     if deployed and forwarded:
         return forwarded.rsplit(",", 1)[-1].strip()

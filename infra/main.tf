@@ -118,7 +118,7 @@ resource "google_cloud_run_v2_service" "gateway" {
           value_source {
             secret_key_ref {
               secret  = google_secret_manager_secret.env[env.key].secret_id
-              version = "latest"
+              version = "latest" # read when a revision starts: a new version needs a new revision
             }
           }
         }
@@ -129,6 +129,10 @@ resource "google_cloud_run_v2_service" "gateway" {
   lifecycle {
     # The deploy job sets the image; apply must not put the first one back.
     ignore_changes = [template[0].containers[0].image, client, client_version]
+    precondition {
+      condition     = !var.allow_hosted || contains(var.optional_secrets, "anthropic-api-key")
+      error_message = "allow_hosted needs \"anthropic-api-key\" in optional_secrets."
+    }
   }
   depends_on = [google_secret_manager_secret_iam_member.run_reads]
 }

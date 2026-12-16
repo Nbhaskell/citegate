@@ -74,7 +74,10 @@ class Settings(BaseSettings):
 
     @property
     def ollama_headers(self) -> dict[str, str]:
+        # Never over plain HTTP: the secret would travel in clear text.
         if self.ollama_access_id is None or self.ollama_access_secret is None:
+            return {}
+        if not self.ollama_url.startswith("https://"):
             return {}
         return {
             "CF-Access-Client-Id": self.ollama_access_id.get_secret_value(),

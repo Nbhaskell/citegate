@@ -33,7 +33,8 @@ def test_the_access_token_is_sent_on_every_ollama_call() -> None:
             return httpx2.Response(200, json={"capabilities": ["completion"]})
         return httpx2.Response(200, json={"message": {"content": "ok"}, "eval_count": 1})
 
-    s = settings(CITEGATE_OLLAMA_ACCESS_ID="id.access", CITEGATE_OLLAMA_ACCESS_SECRET="s3cret")
+    token = {"CITEGATE_OLLAMA_ACCESS_ID": "id.access", "CITEGATE_OLLAMA_ACCESS_SECRET": "s3cret"}
+    s = settings(CITEGATE_OLLAMA_URL="https://ollama.test", **token)
     client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
     provider = OllamaProvider("https://ollama.test", client, s.ollama_headers)
     request = ChatRequest.model_validate(
@@ -43,6 +44,7 @@ def test_the_access_token_is_sent_on_every_ollama_call() -> None:
     assert [h["cf-access-client-id"] for h in seen] == ["id.access", "id.access"]
     assert all(h["cf-access-client-secret"] == "s3cret" for h in seen)
     assert settings().ollama_headers == {}
+    assert settings(CITEGATE_OLLAMA_URL="http://ollama.test", **token).ollama_headers == {}
 
 
 def test_the_access_token_needs_both_parts() -> None:

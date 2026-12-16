@@ -100,6 +100,8 @@ Add-Secret database-url "postgresql://...neon.tech/neondb?sslmode=require"
 Add-Secret session-secret (..\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))")
 ```
 
+Cloud Run reads each secret when a revision starts. After a new `Add-Secret` on a running service, start a new revision (run the deploy job again, or `gcloud run services update citegate --region us-central1`).
+
 For the admin login, run `..\.venv\Scripts\python.exe -m citegate.db hash-password`, type the password twice, and pass the printed hash (without the quotes) to `Add-Secret admin-password-hash '<hash>'`. Single quotes keep PowerShell from reading the `$` signs.
 
 Then the rest:

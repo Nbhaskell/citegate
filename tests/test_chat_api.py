@@ -227,6 +227,7 @@ def test_missing_wrong_or_revoked_key_is_401(make: Factory) -> None:
         r = c.post("/v1/chat/completions", json={}, headers=headers)
         error(r, 401, "invalid_api_key")
         assert r.headers["WWW-Authenticate"] == "Bearer"
+        assert "Server-Timing" not in r.headers
     run(lambda conn: revoke_key(conn, "test-0"))
     error(chat(c), 401, "invalid_api_key")
     error(c.get("/v1/models"), 401, "invalid_api_key")

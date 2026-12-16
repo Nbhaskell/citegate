@@ -176,12 +176,12 @@ def create_app(
                     }
                 )
             span.set_attributes(labels | {"request_id": response.headers.get("X-Request-ID", "")})
-        # The gateway's own time: the whole request (ledger write included) less provider calls.
-        provider_ms = entry.provider_ms if entry is not None else 0.0
-        own_ms = (time.monotonic() - started) * 1000 - provider_ms
-        response.headers["Server-Timing"] = (
-            f"gateway;dur={own_ms:.1f}, provider;dur={provider_ms:.1f}"
-        )
+        if entry is not None:  # a valid key only: an unknown caller learns no timings
+            # The gateway's own time: the whole request (ledger write included) less providers.
+            own_ms = (time.monotonic() - started) * 1000 - entry.provider_ms
+            response.headers["Server-Timing"] = (
+                f"gateway;dur={own_ms:.1f}, provider;dur={entry.provider_ms:.1f}"
+            )
         return response
 
     async def authenticate(request: Request) -> ApiKey:

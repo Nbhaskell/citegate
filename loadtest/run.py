@@ -15,6 +15,7 @@ import asyncio
 import json
 import os
 import subprocess
+import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -62,12 +63,12 @@ def summarize(metrics: dict[str, Any], name: str) -> dict[str, Any]:
 def verdicts(run: dict[str, Any]) -> list[tuple[str, str, str]]:
     """(target, measured, pass or miss) for each PRD target this run can show."""
     limit = OVERHEAD_P95_MS[run["target"]]
-    miss = run["scenarios"]["cache_miss"]["overhead_p95_ms"] or 0.0
+    miss = run["scenarios"]["cache_miss"]["overhead_p95_ms"]  # None: no request got 200
     rows = [
         (
             f"Gateway overhead p95, cache miss: under {limit:.0f} ms",
-            f"{miss:.1f} ms",
-            "pass" if miss < limit else "miss",
+            "no data" if miss is None else f"{miss:.1f} ms",
+            "pass" if miss is not None and miss < limit else "miss",
         )
     ]
     for name, s in run["scenarios"].items():
@@ -141,6 +142,19 @@ async def main(args: argparse.Namespace) -> None:
     names = (f"loadtest-{tag}", f"loadtest-limited-{tag}")
     conn = await asyncpg.connect(db.get_secret_value())
     try:
+        await measure(conn, args, stamp, tag, names)
+    finally:
+        await conn.close()
+
+
+async def measure(
+    conn: asyncpg.Connection,
+    args: argparse.Namespace,
+    stamp: datetime,
+    tag: str,
+    names: tuple[str, str],
+) -> None:
+    try:
         key = await create_key(conn, names[0], 1_000_000, 0)
         limited = await create_key(conn, names[1], 60, 0)
         await conn.execute(
@@ -155,8 +169,8 @@ async def main(args: argparse.Namespace) -> None:
         if args.cold_start:
             run["cold_start_ms"] = time_request(args.url, key)
             run["warm_ms"] = time_request(args.url, key)
-        RESULTS.mkdir(exist_ok=True)
-        raw = RESULTS / f"k6-{args.target}-{tag}.json"
+        # k6's raw output goes to a temporary file: results/ holds only run summaries.
+        raw = Path(tempfile.gettempdir()) / f"citegate-k6-{tag}.json"
         env = {"CG_URL": args.url, "CG_KEY": key, "CG_LIMITED_KEY": limited, "CG_OUT": str(raw),
                "CG_VUS": str(args.vus), "CG_SECONDS": str(args.seconds)}  # fmt: skip
         subprocess.run(
@@ -170,17 +184,15 @@ async def main(args: argparse.Namespace) -> None:
     metrics = json.loads(raw.read_text(encoding="utf-8"))
     raw.unlink()  # only the summary below is kept
     run["scenarios"] = {name: summarize(metrics, name) for name in SCENARIOS}
-    try:
-        for name, s in run["scenarios"].items():
-            await conn.execute(
-                "INSERT INTO load_tests (name, target, run_at, duration_s, requests, error_rate,"
-                " p50_ms, p95_ms, p99_ms, overhead_p50_ms) VALUES"
-                " ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-                name, args.target, stamp, args.seconds, s["requests"], s["error_rate"],
-                s["p50_ms"], s["p95_ms"], s["p99_ms"], s["overhead_p50_ms"],
-            )  # fmt: skip
-    finally:
-        await conn.close()
+    for name, s in run["scenarios"].items():
+        await conn.execute(
+            "INSERT INTO load_tests (name, target, run_at, duration_s, requests, error_rate,"
+            " p50_ms, p95_ms, p99_ms, overhead_p50_ms) VALUES"
+            " ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+            name, args.target, stamp, args.seconds, s["requests"], s["error_rate"],
+            s["p50_ms"], s["p95_ms"], s["p99_ms"], s["overhead_p50_ms"],
+        )  # fmt: skip
+    RESULTS.mkdir(exist_ok=True)
     (RESULTS / f"{args.target}-{tag}.json").write_text(
         json.dumps(run, indent=2) + "\n", newline="\n"
     )

@@ -42,3 +42,13 @@ def test_a_scenario_without_any_200_still_summarizes() -> None:
     del metrics["latency_x"], metrics["overhead_x"]
     s = summarize(metrics, "x")
     assert (s["error_rate"], s["p95_ms"], s["overhead_p50_ms"]) == (1.0, 0.0, None)
+
+
+def test_a_run_without_any_cache_miss_answer_misses_the_overhead_target() -> None:
+    metrics = k6_metrics("cache_miss", fails=0, passes=3, limited=0, p95=1.0)
+    del metrics["latency_cache_miss"], metrics["overhead_cache_miss"]
+    run: dict[str, Any] = {
+        "target": "cloud",
+        "scenarios": {"cache_miss": summarize(metrics, "cache_miss")},
+    }
+    assert verdicts(run)[0][1:] == ("no data", "miss")

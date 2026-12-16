@@ -15,7 +15,8 @@ Synthetic prompts against the fake provider, so the numbers show the gateway its
 - **Latency** is what k6 measures from the client. **Gateway overhead** is the gateway's own time
   from the `Server-Timing: gateway` header: the whole request, the ledger write included, less
   the time inside provider calls. With the fake provider the provider time is close to 0.
-- **Error rate** counts every answer that is not 200 or 429.
+- **Error rate** counts every answer that is not 200 or 429. Latency and overhead are
+  measured on 200 answers only, so the over_limit row describes its few requests under the limit.
 - **Cold start**: the first request to Cloud Run after the service had no instance.
 
 ## Targets (PRD section 7)

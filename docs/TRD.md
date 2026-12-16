@@ -189,4 +189,4 @@ Money is stored as integer micro-dollars, as in CiteFlow. Prompt and response te
 
 1. Rate limit window: fixed one-minute window (simple, a burst at the edge) or sliding? Default fixed; recorded as a decision.
 2. Normalizing requests for the cache key: decided in Phase 3 (D-025): the rule name, messages, tools, temperature and max_tokens; `model` and unknown fields such as `user` are left out.
-3. Cloud Run concurrency and max instances for the demo: chosen from the Phase 7 load test.
+3. Cloud Run concurrency and max instances for the demo: decided in Phase 7 (D-035): region `us-east5` next to the database, concurrency 20, max instances 2, min instances 0.

@@ -108,3 +108,11 @@ def test_report_checks_the_prd_target_and_lists_the_recorded_rules() -> None:
                       "hosted": run_summary("hosted", 95, 200_000)})  # fmt: skip
     assert "**miss**" in missing
     assert "not checked yet" in render({"local": run_summary("local", 90, 0)})
+
+
+def test_a_gap_of_exactly_the_margin_is_within_it() -> None:
+    from evaluation.report import render
+
+    text = render({"fallback": run_summary("fallback", 94, 0),
+                   "hosted": run_summary("hosted", 99, 300_000)})  # fmt: skip
+    assert "success gap +0.05, cost 0% of rule 2: **pass**" in text

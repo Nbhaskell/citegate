@@ -6,7 +6,7 @@ What runs where:
 
 | Part | Where | Made by |
 |---|---|---|
-| Gateway and dashboard (one image) | Cloud Run, `us-central1`, 0 to 2 instances | Terraform + the `deploy` workflow |
+| Gateway and dashboard (one image) | Cloud Run, `us-east5`, 0 to 2 instances, 20 requests each | Terraform + the `deploy` workflow |
 | Images | Artifact Registry (newest 2 kept) | Terraform |
 | Secrets | Secret Manager (values added by hand, never in Terraform state) | Terraform + `gcloud` |
 | Deploy rights | Workload Identity Federation for this repository's `main` branch | Terraform |
@@ -66,7 +66,7 @@ gcloud storage buckets update gs://citegate-demo-123456-tfstate --versioning
 gcloud services enable cloudresourcemanager.googleapis.com
 ```
 
-5. Make the Postgres database: in the Neon console, create a project in the AWS US East region nearest to `us-central1`, and copy the **direct** (not pooled) connection string. The direct string avoids PgBouncer, so asyncpg's statement cache works (D-021). Remove `&channel_binding=require` from it: asyncpg passes unknown URL parameters to the server, which refuses them. Keep `sslmode=require`.
+5. Make the Postgres database: in the Neon console, create a project in AWS US East 2 (Ohio), next to Cloud Run's `us-east5`, and copy the **direct** (not pooled) connection string. The direct string avoids PgBouncer, so asyncpg's statement cache works (D-021). Remove `&channel_binding=require` from it: asyncpg passes unknown URL parameters to the server, which refuses them. Keep `sslmode=require`.
 
 6. Copy `infra/terraform.tfvars.example` to `infra/terraform.tfvars` (git-ignored) and fill in the project, the billing account id (`gcloud billing accounts list`) and the repository.
 
@@ -109,6 +109,17 @@ Then the rest:
 ```powershell
 terraform apply
 ```
+
+If the apply fails with `Error 409` on the workload identity pool, the pool of an earlier period (within 30 days) is still kept by Google. Restore it and its provider, bring both into the state, and apply again:
+
+```powershell
+gcloud iam workload-identity-pools undelete github --location=global
+gcloud iam workload-identity-pools providers undelete github --workload-identity-pool=github --location=global
+terraform import google_iam_workload_identity_pool.github projects/<project>/locations/global/workloadIdentityPools/github
+terraform import google_iam_workload_identity_pool_provider.github projects/<project>/locations/global/workloadIdentityPools/github/providers/github
+```
+
+A new permission can take a few minutes to reach every Google service: if the first deploy job fails with `iam.serviceAccounts.getAccessToken denied`, run it again after two minutes.
 
 The outputs give the service URL and four values. Put the four values in the repository as Actions **variables** (Settings, Secrets and variables, Actions, Variables). They are not secrets: the deploy job gets a short-lived token through OIDC.
 
@@ -227,7 +238,7 @@ Use `Invoke-WebRequest` in place of `Invoke-RestMethod` to see the `X-CiteGate-M
 terraform destroy
 ```
 
-This removes the Cloud Run service, the images, the secrets, the service accounts, the identity pool and the budget. The APIs stay enabled (free). Deleted identity pools are kept for 30 days by Google, so a new apply within 30 days needs a new pool id or `gcloud iam workload-identity-pools undelete github --location=global`.
+This removes the Cloud Run service, the images, the secrets, the service accounts, the identity pool and the budget. The APIs stay enabled (free). Deleted identity pools are kept for 30 days by Google; a new apply within 30 days restores them (section 2). The secret values are deleted with the secrets, so a new period adds them again.
 
 Not removed by Terraform: the state bucket (a few kilobytes, inside the free tier; delete it after the last period with `gcloud storage rm -r gs://citegate-demo-123456-tfstate`), the Neon project (free; delete it in the Neon console when it is no longer needed), and the Cloudflare tunnel, hostname and Access application (free; `cloudflared tunnel delete citegate-ollama`).
 

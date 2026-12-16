@@ -5,7 +5,7 @@ variable "project_id" {
 
 variable "region" {
   type        = string
-  default     = "us-central1" # Cloud Run tier 1; Cloud Storage free tier region
+  default     = "us-east5" # Columbus, next to Neon AWS us-east-2; Cloud Run tier 1 (D-035)
   description = "Region for Cloud Run and Artifact Registry."
 }
 

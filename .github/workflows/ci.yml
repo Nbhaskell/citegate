@@ -15,7 +15,9 @@ jobs:
     # The database tests make their own database in this Postgres (tests/conftest.py).
     services:
       postgres:
-        image: postgres:17
+        # Google's copy of Docker Hub: GitHub's shared runners hit Docker Hub's anonymous pull
+        # limit (429). Same image digest; if the mirror fails, change back to postgres:17 (D-037).
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_USER: citegate
           POSTGRES_PASSWORD: citegate-local
@@ -76,5 +78,13 @@ jobs:
       # No cloud access in CI: init without the state bucket.
       - run: terraform init -backend=false -input=false
       - run: terraform validate
+      # Pull base images through Google's mirror; Docker falls back to Docker Hub if it lacks one.
+      - name: Use the Docker Hub mirror
+        run: |
+          f=/etc/docker/daemon.json
+          [ -f "$f" ] || echo '{}' | sudo tee "$f" > /dev/null
+          sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' "$f" | sudo tee "$f.new" > /dev/null
+          sudo mv "$f.new" "$f"
+          sudo systemctl restart docker
       # The image must still build.
       - run: docker build -q -t citegate:ci ..

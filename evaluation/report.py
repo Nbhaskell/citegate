@@ -40,7 +40,7 @@ def target(runs: dict[str, dict[str, Any]]) -> str:
     if not {"fallback", "hosted"} <= runs.keys():
         return "PRD target: not checked yet (rules 2 and 3 are needed)."
     f, h = runs["fallback"], runs["hosted"]
-    gap = h["success"] - f["success"]
+    gap = round(h["success"] - f["success"], 6)  # 0.99 - 0.94 is 0.0500...04 in floats
     share = f["cost_microusd"] / h["cost_microusd"] if h["cost_microusd"] else 0.0
     ok = gap <= SUCCESS_MARGIN and share < COST_SHARE
     return (

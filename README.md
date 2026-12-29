@@ -44,7 +44,7 @@ Sealed set, 100 scenarios, one pass each (`evaluation/report.md`):
 
 - **The risk signal.** Rule 4 escalated to Haiku when CiteFlow's fixed phrase list found text aimed at the AI. On CiteFlow's own dev set it finds all 7 injections; on the sealed set, written with new wording, it found none, so rule 4 behaved like rule 1.
 - **Fallback never fired while the local model was up.** Every local call answered in time and in a valid shape. Fallback protects against outages, not against wrong answers.
-- **The cloud overhead** is at its 100 ms target (96 ms in one run, 101 ms in the final run), set by about five database calls per request.
+- **The cloud overhead** just misses its 100 ms target (101 ms at p95 in the final run, 96 ms in an earlier one), set by about five database calls per request.
 
 ### Limits
 

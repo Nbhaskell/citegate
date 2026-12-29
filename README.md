@@ -152,7 +152,13 @@ The sealed set is not public (D-040), so a rebuild runs the same harness and rul
 .venv\Scripts\python.exe -m evaluation.routes --local-model qwen3:8b --local-timeout 120
 ```
 
-Then run a rule (`local`, `fallback`, `risk`, `hosted`) on the dev set with an API key. Run files go to `data\eval\`; a complete run is not run again, so delete its two files to repeat it:
+Make a key for the evaluation. A run makes more than 60 calls a minute with a fast model, and it stops when a limit is reached (one hosted pass over the dev set costs about $0.13):
+
+```powershell
+.venv\Scripts\python.exe -m citegate.db add-key eval --rate 600 --daily-usd 1
+```
+
+Then run a rule (`local`, `fallback`, `risk`, `hosted`) on the dev set with that key. Run files go to `data\eval\`; a complete run is not run again and a stopped one continues, so delete a run's two files to repeat it or before a change of model:
 
 ```powershell
 $env:CITEGATE_API_KEY = "cg_..."; $env:PYTHONPATH = ".tools\citeflow"; .tools\citeflow\.venv\Scripts\python.exe evaluation\routing_eval.py run local --set dev

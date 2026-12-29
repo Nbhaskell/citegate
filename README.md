@@ -6,6 +6,10 @@ CiteGate is an LLM gateway: one OpenAI-compatible endpoint between applications 
 
 **Hosted models are off unless `CITEGATE_ALLOW_HOSTED=true`, and every hosted call is checked against a spending limit before it is made.**
 
+![Dashboard walkthrough on Cloud Run: overview, requests, one request's steps, keys, routing rules and load tests](docs/walkthrough.gif)
+
+*The dashboard on Cloud Run, 2026-12-29, with synthetic demo data (17 captured frames). The request shown skips the local model because its circuit is open, and the fallback answers.*
+
 ## Case study
 
 ### Question

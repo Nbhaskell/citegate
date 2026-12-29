@@ -47,7 +47,7 @@ Something outside the project that the work needs.
 | D-01 | CiteFlow, public, pinned commit | Phase 1 | Available (commit `a1c8997`, D-038) |
 | D-02 | CiteTune code and the local model `citetune-q4-half-flag4:4b` in Ollama | Phase 1 | Available |
 | D-03 | Anthropic API key with billing | Phase 1 | Available (from CiteFlow) |
-| D-04 | Google Cloud account with billing on | Phase 6 | Not set up |
+| D-04 | Google Cloud account with billing on | Phase 6 | Available (used in three cloud periods, D-041) |
 | D-05 | Cloudflare account (tunnel and Access) | Phase 6 | Not set up |
 | D-06 | Grafana Cloud account (or the chosen trace receiver) | Phase 4 | Not set up |
 | D-07 | Serverless Postgres account | Phase 6 | Not set up |

@@ -53,7 +53,7 @@ Tasks
 1. OpenTelemetry traces and metrics (TRD section 7); a local collector in Docker Compose.
 2. Usage ledger for every request.
 3. Canary test: no request text in spans or logs.
-4. Grafana Cloud (or the chosen receiver) connected and checked with real traces.
+4. Grafana Cloud (or the chosen receiver) connected and checked with real traces. Deferred to after v1 (D-043).
 
 Acceptance: each request has one trace with its step times; the ledger totals match the metrics; the canary test passes.
 
@@ -110,4 +110,4 @@ Acceptance: the checklist passes; a reader can rebuild the local stack and run t
 - Streaming responses.
 - Redis for limits and cache when more than a few instances run.
 - A semantic cache, measured for wrong answers.
-- Langfuse as a second trace receiver.
+- An external trace receiver: Grafana Cloud first (D-043), Langfuse as a second one.

@@ -19,7 +19,7 @@ CiteGate API (FastAPI, one container)
 response (OpenAI shape) + X-Request-ID + X-CiteGate-Model
 
 Dashboard (React) -> admin API (/api/admin/*, session login) -> Postgres ledger
-Traces and metrics -> OTLP exporter -> Grafana Cloud (or a local collector)
+Traces and metrics -> OTLP exporter -> local collector (or any OTLP/HTTP receiver)
 
 Cloud: Cloud Run (gateway + dashboard in one image) | serverless Postgres | Secret Manager
        | Artifact Registry | budget alert | all made by Terraform, deployed by GitHub Actions (OIDC)
@@ -36,7 +36,7 @@ Local development runs the same container next to Postgres and an OpenTelemetry 
 | HTTP client | httpx2 (as in CiteFlow) | Timeouts and a fake transport for tests |
 | Hosted provider | `anthropic` SDK | Same as CiteFlow; prices from a table in code |
 | Database | Postgres 17 (Docker locally; serverless Postgres in the cloud); asyncpg (D-021); SQL migrations | One shared store for limits, cache and ledger across instances |
-| Tracing | OpenTelemetry SDK and OTLP exporter | Vendor-neutral; Grafana Cloud or Langfuse can receive it |
+| Tracing | OpenTelemetry SDK and OTLP exporter | Vendor-neutral; any OTLP/HTTP receiver can be set (only the local collector is checked, D-043) |
 | Web | React 19, TypeScript, Vite, Vitest, ESLint; Cite design system | Same as CiteFlow |
 | Container | One Docker image, non-root, health check | Same pattern as CiteFlow D-060 |
 | Cloud | Google Cloud Run (scale to zero, billed per use), Secret Manager, Artifact Registry | One managed container service; removal by Terraform |
@@ -123,7 +123,7 @@ Money is stored as integer micro-dollars, as in CiteFlow. Prompt and response te
 - Spans: `gateway.request` with children `auth`, `limits`, `cache`, `provider.attempt` (one per attempt: provider, model, outcome, tokens), `ledger`.
 - Attributes never hold prompt or response text; a test fails if a known canary string from a request appears in any exported span or log line.
 - Metrics: `citegate.requests`, `citegate.errors`, `citegate.latency` (histogram), `citegate.cost_microusd`, `citegate.cache_hits`, `citegate.fallbacks`, labelled by model, route and key name.
-- Locally an OpenTelemetry collector prints to the console; in the cloud the exporter sends to Grafana Cloud. With no endpoint set, tracing is off and `/api/status` says so.
+- Locally an OpenTelemetry collector prints to the console; in the cloud no receiver is connected, so tracing is off there (D-043). With no endpoint set, tracing is off and `/api/status` says so.
 
 ## 8. API
 

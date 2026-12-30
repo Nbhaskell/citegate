@@ -140,6 +140,6 @@ The question: **does a gateway rule of "local model first, hosted model only whe
 
 ## 11. Open questions
 
-1. Grafana Cloud or Langfuse for traces? Default: OpenTelemetry to Grafana Cloud (traces and metrics in one free tier); checked in Phase 4.
+1. Grafana Cloud or Langfuse for traces? Default: OpenTelemetry to Grafana Cloud (traces and metrics in one free tier); checked in Phase 4. Answer: neither in v1; a local collector is used, and an external receiver is deferred (D-043).
 2. Serverless Postgres provider for the cloud (for example Neon) or Cloud SQL? Default: a serverless provider with a free tier and scale to zero; checked in Phase 6.
 3. Where does the risk-escalation signal come from? CiteFlow's `suspicious_text` check (D-064, commit `a1c8997`) is not in tag `v0.9-deploy-ready`. Options: pin CiteFlow at `a1c8997` instead of the tag, or copy the phrase list with a reference. Decided before Phase 8; the rules are fixed before any run. **Answered (D-038):** CiteFlow is pinned at `a1c8997` and the harness calls its `suspicious_text`.

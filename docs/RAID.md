@@ -49,6 +49,6 @@ Something outside the project that the work needs.
 | D-03 | Anthropic API key with billing | Phase 1 | Available (from CiteFlow) |
 | D-04 | Google Cloud account with billing on | Phase 6 | Available (used in three cloud periods, D-041) |
 | D-05 | Cloudflare account (tunnel and Access) | Phase 6 | Available (tunnel and Access checked 2026-12-15, D-032) |
-| D-06 | Grafana Cloud account (or the chosen trace receiver) | Phase 4 | Not set up. Traces and metrics were checked only with the local collector (D-028); no trace receiver was connected in the cloud periods |
+| D-06 | Grafana Cloud account (or the chosen trace receiver) | Phase 4 | Not set up. Traces and metrics were checked only with the local collector (D-028); no trace receiver was connected in the cloud periods. Deferred to after v1 (D-043) |
 | D-07 | Serverless Postgres account | Phase 6 | Available (Neon free plan, D-031) |
 | D-08 | Jira space for CiteGate | Phase 0 | Available (space GATE, created 2026-12-15; one epic per phase, GATE-1 to GATE-10) |

@@ -55,7 +55,7 @@ Sealed set, 100 scenarios, one pass each (`evaluation/report.md`):
 ### Cost of the project
 
 - Anthropic: $0.64 for the routing evaluation, plus $0.000005 for the Phase 6 fallback check.
-- Google Cloud: three short cloud periods of Cloud Run, Artifact Registry and Secret Manager (the total is in `docs/DECISIONS.md`, from the billing report after the last period).
+- Google Cloud: three short cloud periods of Cloud Run, Artifact Registry and Secret Manager (about $0.03 of usage and $0.00 paid in the billing report of 2026-12-30, which may not include the last period yet; the final total goes in `docs/DECISIONS.md`, D-041).
 - Free tiers: Neon Postgres, Cloudflare Tunnel and Access, GitHub Actions.
 
 ## What it does
